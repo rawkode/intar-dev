@@ -24,13 +24,13 @@ import { DIGEST_RE, HEX_RE, ociObjectKey, readKinoPin } from "./push";
  */
 
 const SERVICE = "intar.dev";
-const JWT_RE = /^[^.\s]+\.[^.\s]+\.[^.\s]+$/;
+export const JWT_RE = /^[^.\s]+\.[^.\s]+\.[^.\s]+$/;
 const NOW_MS = "CAST(unixepoch('subsecond') * 1000 AS INTEGER)";
 
 /** Who reads: an agent host, or a learner through the desktop app. */
 type Reader = { host: VerifiedAgentHost } | { userId: string };
 
-type Repository =
+export type Repository =
   | { kind: "machines"; image: string }
   | { kind: "kino" }
   | { kind: "specs" };
@@ -216,7 +216,7 @@ export function parseRange(header: string, size: number): { offset: number; leng
  * - `kino`: any current agent host, for Kino artifacts and their blobs only.
  * - `specs`: the spec of a VM this host is assigned.
  */
-async function readGrant(
+export async function readGrant(
   env: Cloudflare.Env,
   host: VerifiedAgentHost,
   repository: Repository,
@@ -260,7 +260,7 @@ async function readGrant(
  * still be active and unhidden with a live execution, the account able to
  * sign in, and the run's content access must still hold.
  */
-async function readLocalRunGrant(
+export async function readLocalRunGrant(
   env: Cloudflare.Env,
   userId: string,
   repository: Repository,
@@ -310,7 +310,29 @@ const LOCAL_RUN_VMS_SQL = `local_vms AS MATERIALIZED (
        AND execution.user_id = run.user_id AND execution.state IN ('provisioning', 'ready')
        AND execution.ended_at IS NULL AND execution.archive_requested_at IS NULL
        AND ${activeAccountSql("owner")}
-       AND ${currentScenarioRunContentAccessCondition()})`;
+       AND ${currentScenarioRunContentAccessCondition()}
+    UNION ALL
+    -- A workshop the learner prepares: from the public catalog, or as an
+    -- owner or admin of the organization whose catalog it is.
+    SELECT held.image_digest, held.spec_digest, held.kino_digest FROM workshop_grants held
+      JOIN user holder ON holder.id = held.user_id
+     WHERE held.user_id = ?1 AND held.expires_at > cast(unixepoch('subsecond') * 1000 AS integer)
+       AND ${activeAccountSql("holder")}
+       AND (held.organization_id IS NULL OR EXISTS (SELECT 1 FROM member admin
+         WHERE admin.organization_id = held.organization_id AND admin.user_id = held.user_id
+           AND admin.role IN ('owner', 'admin')))
+       -- Only while the lab is still public or the organization's, enabled,
+       -- and in the course of the catalog it was prepared from.
+       AND EXISTS (SELECT 1 FROM scenarios granted WHERE granted.id = held.scenario_id
+         AND (granted.organization_id IS NULL OR granted.organization_id = held.organization_id)
+         AND granted.enabled = 1 AND granted.live_rev IS NOT NULL)
+       AND EXISTS (SELECT 1 FROM course_catalogs catalog,
+           json_each(catalog.catalog_json, '$.courses') course,
+           json_each(course.value, '$.lectures') lecture
+         WHERE catalog.organization_id IS held.organization_id
+           AND json_extract(catalog.catalog_json, '$.version') = 2
+           AND json_extract(course.value, '$.courseId') = held.course_id
+           AND json_extract(lecture.value, '$.scenarioId') = held.scenario_id))`;
 
 /**
  * The token's host (?1, generation ?3), still enrolled as a current agent,
@@ -407,23 +429,7 @@ async function issueToken(request: Request, env: Cloudflare.Env): Promise<Respon
     response.headers.set("retry-after", "60");
     return response;
   }
-  const credential = readCredential(request);
-  let kind: "c2" | "jwt" | "none" = "none";
-  let verified: { agent: VerifiedAgentHost; notAfter?: number } | null = null;
-  if (credential) {
-    if (JWT_RE.test(credential.secret)) {
-      kind = "jwt";
-      const result = await verifyAgentToken(env, credential.secret, {
-        audience: String(env.AGENT_JWT_AUDIENCE ?? "agent-connect"),
-        expectedHostId: credential.hostId,
-      });
-      if (result.ok) verified = { agent: result.agent, notAfter: result.expiresAt };
-    } else if (credential.hostId && HEX_RE.test(credential.secret)) {
-      kind = "c2";
-      const result = await verifyHostCredential(env, credential.hostId, credential.secret);
-      if (result.ok) verified = { agent: result.host };
-    }
-  }
+  const { credential, kind, verified } = await readHostCredential(request, env);
   const minted = verified?.agent.role === "agent"
     ? await mintRegistryToken(env, verified.agent, verified.notAfter)
     : null;
@@ -446,6 +452,32 @@ async function issueToken(request: Request, env: Cloudflare.Env): Promise<Respon
     },
     { headers: { "cache-control": "no-store" } },
   );
+}
+
+/**
+ * The agent host a token request authenticates as: its `agent-connect` JWT
+ * (Bearer, or Basic with the host id) or its enrollment credential (Basic).
+ * `notAfter` is the JWT's expiry, which no token minted from it outlives.
+ */
+export async function readHostCredential(request: Request, env: Cloudflare.Env): Promise<{
+  credential: { hostId?: string; secret: string } | null;
+  kind: "c2" | "jwt" | "none";
+  verified: { agent: VerifiedAgentHost; notAfter?: number } | null;
+}> {
+  const credential = readCredential(request);
+  if (!credential) return { credential, kind: "none", verified: null };
+  if (JWT_RE.test(credential.secret)) {
+    const result = await verifyAgentToken(env, credential.secret, {
+      audience: String(env.AGENT_JWT_AUDIENCE ?? "agent-connect"),
+      expectedHostId: credential.hostId,
+    });
+    return { credential, kind: "jwt", verified: result.ok ? { agent: result.agent, notAfter: result.expiresAt } : null };
+  }
+  if (credential.hostId && HEX_RE.test(credential.secret)) {
+    const result = await verifyHostCredential(env, credential.hostId, credential.secret);
+    return { credential, kind: "c2", verified: result.ok ? { agent: result.host } : null };
+  }
+  return { credential, kind: "none", verified: null };
 }
 
 function readCredential(request: Request): { hostId?: string; secret: string } | null {
@@ -483,12 +515,12 @@ function challenge(request: Request, repository: Repository | undefined, present
   return ociError(401, "UNAUTHORIZED", "authentication required", new Headers({ "www-authenticate": value }));
 }
 
-function ociError(status: number, code: string, message: string, headers = new Headers()): Response {
+export function ociError(status: number, code: string, message: string, headers = new Headers()): Response {
   headers.set("content-type", "application/json; charset=utf-8");
   headers.delete("content-length");
   return new Response(JSON.stringify({ errors: [{ code, message, detail: null }] }), { status, headers });
 }
 
-function audit(record: Record<string, unknown>): void {
+export function audit(record: Record<string, unknown>): void {
   console.info(JSON.stringify(record));
 }

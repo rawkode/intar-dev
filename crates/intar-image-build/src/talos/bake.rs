@@ -97,6 +97,10 @@ pub(crate) fn bake(
         node_configs.insert(node.name.clone(), file);
     }
 
+    tracing::info!(
+        nodes = plan.nodes.len(),
+        "bake: configs generated; starting the nodes"
+    );
     let hub = LabHub::start(&work.join("lab.sock"))?;
     let mut disks = BTreeMap::new();
     let mut vms = Vec::new();
@@ -136,6 +140,7 @@ pub(crate) fn bake(
         .copied()
         .context("the control plane has no API port")?;
 
+    tracing::info!("bake: nodes started; applying their configs");
     // Maintenance mode answers on each node's own forward, unauthenticated.
     for node in &plan.nodes {
         let local = format!("127.0.0.1:{}", api_ports[&node.name]);
@@ -159,6 +164,7 @@ pub(crate) fn bake(
     let cp_local = format!("127.0.0.1:{cp_api}");
     talosctl.run(&["config", "endpoint", &cp_local])?;
     talosctl.run(&["config", "node", &cp])?;
+    tracing::info!("bake: bootstrapping the control plane");
     talosctl.retry(&["bootstrap"], deadline, "bootstrapping the control plane")?;
 
     let lab_kubeconfig = config_dir.join("kubeconfig.lab");
@@ -198,7 +204,9 @@ pub(crate) fn bake(
         deadline,
         "pointing flannel at the control plane",
     )?;
+    tracing::info!("bake: waiting for the cluster to turn healthy");
     healthy(&talosctl, plan, deadline)?;
+    tracing::info!("bake: cluster healthy");
     kubectl.run(&[
         "-n",
         "kube-system",
@@ -207,6 +215,7 @@ pub(crate) fn bake(
         "daemonset/kube-flannel",
         &format!("--timeout={}s", remaining(deadline)?.as_secs()),
     ])?;
+    spread_coredns(&talosctl, &kubectl, plan, deadline)?;
 
     // The management machine's talosconfig: its own long-lived client
     // certificate, reaching the control plane on the lab network.
@@ -232,6 +241,7 @@ pub(crate) fn bake(
     lab_talosctl.run(&["config", "node", &cp])?;
 
     thread::sleep(SETTLE.min(remaining(deadline)?));
+    tracing::info!("bake: shutting the nodes down");
     // Workers first, the control plane last; no drain, so pods restart in
     // place at wake.
     for node in plan.nodes.iter().rev() {
@@ -273,6 +283,54 @@ fn lab_ips(plan: &ClusterPlan, role: ClusterRole) -> Vec<String> {
         .filter(|node| node.role == role)
         .map(|node| node.ip.to_string())
         .collect()
+}
+
+/// CoreDNS's image on every node. Only the nodes its pods landed on pulled
+/// it, and a run has no registry: when it loses such a node, or the node is
+/// NotReady long enough for its pods to be evicted, CoreDNS must be able to
+/// start on any other. It is the cluster's one workload that moves: the rest
+/// are static pods and DaemonSets, whose images every node holds.
+fn spread_coredns(
+    talosctl: &Tool,
+    kubectl: &Tool,
+    plan: &ClusterPlan,
+    deadline: Instant,
+) -> Result<()> {
+    // Nothing to spread in a cluster whose patches turn CoreDNS off.
+    let image = kubectl.run(&[
+        "-n",
+        "kube-system",
+        "get",
+        "deployment",
+        "coredns",
+        "--ignore-not-found",
+        "-o",
+        "jsonpath={.spec.template.spec.containers[0].image}",
+    ])?;
+    let image = image.trim();
+    if image.is_empty() {
+        return Ok(());
+    }
+    for node in &plan.nodes {
+        let ip = node.ip.to_string();
+        talosctl.retry(
+            &["image", "pull", image, "-n", &ip],
+            deadline,
+            &format!("pulling CoreDNS's image on `{}`", node.name),
+        )?;
+        let held = talosctl.run(&["image", "list", "-n", &ip])?;
+        ensure!(
+            holds_image(&held, image),
+            "node `{}` does not hold {image} after pulling it",
+            node.name
+        );
+    }
+    Ok(())
+}
+
+/// Whether `talosctl image list` output names `image`.
+fn holds_image(list: &str, image: &str) -> bool {
+    list.split_whitespace().any(|word| word == image)
 }
 
 /// `talosctl health` of every node of `plan`, until `deadline`.
@@ -528,6 +586,17 @@ fn sparse_unpack(zst: &Path, out: &Path, size: u64) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_image_is_held_only_under_its_own_name() {
+        let list = "NODE         IMAGE                                      DIGEST\n\
+                    172.31.0.2   registry.k8s.io/coredns/coredns:v1.14.7    sha256:aa\n\
+                    172.31.0.2   registry.k8s.io/pause:3.10.2               sha256:bb\n";
+        assert!(holds_image(list, "registry.k8s.io/coredns/coredns:v1.14.7"));
+        // Not a prefix of another tag, and not another image.
+        assert!(!holds_image(list, "registry.k8s.io/coredns/coredns:v1.14"));
+        assert!(!holds_image(list, "registry.k8s.io/etcd:v3.7.3"));
+    }
 
     #[test]
     fn unpacking_keeps_zero_blocks_as_holes() {

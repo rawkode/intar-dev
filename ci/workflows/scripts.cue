@@ -46,8 +46,8 @@ scriptDirs: [
 	},
 	_stepDir & {
 		_dir:    "release"
-		exclude: ["apply-release-version.sh", "push-bot-branch.sh", "setup-macos-signing.sh", "deps-commits.py"]
-		rename: {"plan-release.sh": "release-plan", "update-release-pr.sh": "release-update-pr"}
+		exclude: ["push-bot-branch.sh", "setup-macos-signing.sh", "deps-commits.py"]
+		rename: {"plan-release.sh": "release-plan", "apply-release-version.sh": "release-apply-version"}
 	},
 	_stepDir & {
 		_dir:    "website"

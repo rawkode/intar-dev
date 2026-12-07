@@ -1,5 +1,19 @@
 # Changelog
 
+Releases since this file was last written have their notes on the GitHub release (`gh release view <prefix>/vX.Y.Z`); see "Releasing" in RELEASING.md.
+
+## desktop/v0.6.3 (2026-11-25)
+
+### Bug fixes
+
+- **jumper:** Stop the app aborting at launch on gpui's secondary keystrokes (#552) (b580bde1)
+
+## desktop/v0.6.2 (2026-11-25)
+
+### Bug fixes
+
+- **deps:** Bump libraries, cuenv and github actions to their latest releases (#549) (8d9ea6b4)
+
 ## desktop/v0.6.1 (2026-11-24)
 
 ### Bug fixes

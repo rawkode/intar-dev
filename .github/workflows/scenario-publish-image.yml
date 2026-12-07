@@ -3,7 +3,7 @@ name: Intar scenario image
 # One image of a publish: its amd64 build, then its arm64 build, each a job.
 # A Talos cluster (`cluster:SCENARIO/CLUSTER`) is one image here: all its
 # machines are baked together and recorded as one set.
-# Only scenario-publish.yml calls this, once an image and one image at a time;
+# Only scenario-publish.yml calls this, once an image, `parallel` at a time;
 # a scenario repository calls that workflow, never this one.
 
 on:
@@ -109,7 +109,7 @@ jobs:
           esac
 
           # The CLI and the Kino Intar names now.
-          curl --fail --silent --show-error --retry 20 --retry-delay 60 \
+          curl --fail --silent --show-error --retry 20 --retry-delay 60 --retry-all-errors \
             --output "${work}/descriptor.json" "${INTAR_ORIGIN}/registry/v1/sources/compiler"
           cli_version="$(jq -r '.cli_version' "${work}/descriptor.json")"
           cli_sha256="$(jq -r --arg host "linux_${native}" '.sha256[$host] // empty' "${work}/descriptor.json")"
@@ -146,7 +146,7 @@ jobs:
             exit 1
           fi
           archive="${work}/intar-image-cli_${cli_version}_linux_${native}.tar.gz"
-          curl --fail --silent --show-error --location --retry 3 --output "${archive}" \
+          curl --fail --silent --show-error --location --retry 3 --retry-all-errors --output "${archive}" \
             "https://github.com/intar-dev/intar-dev/releases/download/image-cli%2Fv${cli_version}/${archive##*/}"
           echo "${cli_sha256}  ${archive}" | sha256sum --check --strict
           tar -xzf "${archive}" -C "${work}/cli"
@@ -216,13 +216,14 @@ jobs:
 
           summary "- Runner: ${threads} threads, ${memory_mib} MiB; ${how} on ${cpus} processors; cache \`${CACHE}\`."
 
-          # Bake, check, boot. The output goes to the log directory.
+          # Bake, check, boot. The output goes to the log directory; the
+          # CLI's log, its stderr, also to the job's log as it happens.
           out="${work}/out/${ARCH}"
           built=0
           # shellcheck disable=SC2024 # the logs are this job's user's, the build is root's
           sudo "${cli}" build "${target}" --arch "${ARCH}" --out "${out}" --root "${work}/source" \
             --config "${config}" --kino "${work}/tools/kino/${ARCH}/kino" --cpus "${cpus}" \
-            < /dev/null > "${work}/logs/${ARCH}.out" 2> "${work}/logs/${ARCH}.err" || built=$?
+            < /dev/null 2>&1 > "${work}/logs/${ARCH}.out" | tee "${work}/logs/${ARCH}.err" >&2 || built=$?
           grep -a '^base_s=\|^boot_s=' "${work}/logs/${ARCH}.out" || true
           if [ "${built}" != 0 ]; then
             summary "- Built and booted: failed."
@@ -257,7 +258,7 @@ jobs:
             while :; do
               status=0
               "${cli}" push --image "${out}" --url "${INTAR_ORIGIN}" --rev "${REV}" \
-                < /dev/null > "${work}/logs/${ARCH}.push" 2> "${work}/logs/${ARCH}.push.err" || status=$?
+                < /dev/null 2>&1 > "${work}/logs/${ARCH}.push" | tee "${work}/logs/${ARCH}.push.err" >&2 || status=$?
               tries=$((tries + 1))
               # `push` waits out a busy registry for about twenty minutes by
               # itself; twice more is enough.

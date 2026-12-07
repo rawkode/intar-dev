@@ -2,7 +2,7 @@
 
 import { env } from "cloudflare:workers";
 import { createExecutionContext } from "cloudflare:test";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { blob } from "@/control-plane/image-registry/oci-test-fixtures";
 import { revisionDoc, specBlob, store } from "@/lib/scenario-runs/revision-test-fixtures";
 import { admitInternalRegistryOperation, setRegistryEnforcement } from "@/lib/image-registry-admission";
@@ -21,6 +21,7 @@ const bucket = env.VM_IMAGE_REGISTRY_BUCKET;
 /** A sweep clock two days ahead, so every object stored by a test is past the age guard. */
 const later = () => Date.now() + 2 * OCI_SWEEP_AGE_GUARD_MS;
 const USER = "sweep-user";
+const ORG = "sweep-org";
 const HOST = "sweep-host";
 
 let n = 0;
@@ -193,6 +194,15 @@ const ROOTS: Array<[string, () => Promise<{ keep: string[]; pins?: string }>]> =
       images_json, expires_at) VALUES (?1, ?2, 1, 'k', '{}', ?3, ?4)`).bind(USER, HOST, JSON.stringify([prepared]), later() + 60_000).run();
     return { keep: await closure(prepared) };
   }],
+  ["an unexpired workshop grant", async () => {
+    const [granted, spec] = [await image(), await specBlob(`w-${n++}`)];
+    await seedHost();
+    await env.DB.prepare("INSERT INTO organization (id, name, slug, created_at) VALUES (?1, 'Acme', 'acme', 0)").bind(ORG).run();
+    await env.DB.prepare(`INSERT INTO workshop_grants (id, user_id, organization_id, course_id, scenario_id, image_digest,
+      spec_digest, kino_digest, expires_at) VALUES ('w', ?1, ?2, 'course', 'acme/web', ?3, ?4, 'k', ?5)`)
+      .bind(USER, ORG, granted, spec, later() + 60_000).run();
+    return { keep: [...await closure(granted), key(spec)] };
+  }],
   ["the Kino pins, current and previous", async () => {
     const [current, previous] = [await kino(), await kino()];
     const arm64 = await kino();
@@ -331,6 +341,44 @@ describe("the OCI sweep", () => {
     expect(await present(orphanKeys)).toBe(true);
     // Each failed pass released its lease.
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM image_registry_gc_runs WHERE state = 'failed'").first("n")).toBe(2);
+  });
+
+  it("releases the gate when D1 fails the manifest batch and the first releases", async () => {
+    // The 2026-12-01 18:17 pass: the batch after the first heartbeat threw, and so
+    // did the release, which left every push refused.
+    const sqlOf = new WeakMap<object, string>();
+    let releaseFailures = 2;
+    const flakyDb = new Proxy(env.DB, {
+      get(target, property) {
+        if (property === "prepare") {
+          // bind() gives a new statement, which keeps its SQL too.
+          const tag = (statement: D1PreparedStatement, sql: string): D1PreparedStatement => {
+            sqlOf.set(statement, sql);
+            const bind = statement.bind.bind(statement);
+            statement.bind = (...values: unknown[]) => tag(bind(...values), sql);
+            return statement;
+          };
+          return (sql: string) => tag(target.prepare(sql), sql);
+        }
+        if (property === "batch") {
+          return async (statements: D1PreparedStatement[]) => {
+            const sql = statements.map((statement) => sqlOf.get(statement) ?? "").join("\n");
+            if (sql.includes("its image was collected")) throw new Error("D1_ERROR: injected batch");
+            if (sql.includes("SET state = 'open'") && releaseFailures-- > 0) throw new Error("D1_ERROR: injected release");
+            return target.batch(statements);
+          };
+        }
+        const value = Reflect.get(target, property);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+
+    const report = await delete_({ finishRetryMs: 0 }, later(), "", { DB: flakyDb, VM_IMAGE_REGISTRY_BUCKET: bucket });
+
+    expect(report.error).toContain("injected batch");
+    expect(releaseFailures).toBeLessThan(0);
+    expect(await env.DB.prepare("SELECT state FROM image_registry_admission").first("state")).toBe("open");
+    expect(await env.DB.prepare("SELECT state FROM image_registry_gc_runs").first("state")).toBe("failed");
   });
 
   it("does not run while a writer is admitted, or while enforcement is off", async () => {
@@ -680,6 +728,91 @@ describe("the OCI sweep", () => {
       expect([...report.unrootedManifestSample].sort()).toEqual([...orphans].sort());
       expect(report.removedManifests).toBe(0);
       expect(await rows("registry_manifests")).toBe(3);
+    });
+  });
+
+  describe("with Heliopolis on", () => {
+    let heliopolisEnv: OciSweepEnv;
+    let written: string[][];
+    let status: number;
+
+    beforeEach(async () => {
+      const pair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]) as CryptoKeyPair;
+      const der = new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey) as ArrayBuffer);
+      heliopolisEnv = {
+        ...env, HELIOPOLIS_URL: "https://heliopolis.test",
+        HELIOPOLIS_TOKEN_KEY: `-----BEGIN PRIVATE KEY-----\n${btoa(String.fromCharCode(...der))}\n-----END PRIVATE KEY-----\n`,
+      };
+      written = [];
+      status = 204;
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+        expect(String(input)).toBe("https://heliopolis.test/v2/machines/roots");
+        expect(init?.method).toBe("PUT");
+        written.push((JSON.parse(String(init?.body)) as { digests: string[] }).digests);
+        return new Response(null, { status });
+      });
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    /** Machine images whose rows D1 holds and whose objects only Heliopolis has. */
+    async function moved(count: number): Promise<string[]> {
+      const digests: string[] = [];
+      for (let i = 0; i < count; i += 1) {
+        const digest = await image();
+        await bucket.delete(await closure(digest));
+        digests.push(digest);
+      }
+      return digests;
+    }
+
+    it("writes the machine roots to Heliopolis and sweeps R2 for the rest", async () => {
+      const inR2 = await image();
+      const elsewhere = await moved(4);
+      const artifact = await kino();
+      const orphan = await image();
+      const orphanKeys = await closure(orphan);
+      await seedDesired(desiredDoc({ cached_images: [inR2, ...elsewhere] }));
+      const pins = JSON.stringify({ 3: { current: artifact } });
+
+      const report = await delete_({}, later(), pins, heliopolisEnv);
+
+      expect(report.faults).toEqual([]);
+      expect(report.error).toBeNull();
+      // Every machine manifest with a row when the set is written, the orphan
+      // too: its row goes later in the pass. The Kino artifact stays in R2.
+      expect(written).toEqual([[inR2, ...elsewhere, orphan].sort()]);
+      expect(report.heliopolisRoots).toBe(6);
+      expect(await present([...await closure(inR2), ...await closure(artifact)])).toBe(true);
+      expect(await absent(orphanKeys)).toBe(true);
+    });
+
+    it("still stops when a Kino artifact is missing from R2, and writes no root set", async () => {
+      await moved(1);
+      const artifact = await kino();
+      await bucket.delete(key(artifact));
+      const orphanKeys = await closure(await image());
+
+      const report = await delete_({}, later(), JSON.stringify({ 3: { current: artifact } }), heliopolisEnv);
+
+      expect(report.faults.map((fault) => fault.code)).toContain("referenced_object_missing");
+      expect(written).toEqual([]);
+      expect(await present(orphanKeys)).toBe(true);
+    });
+
+    it("deletes nothing when Heliopolis refuses the root set", async () => {
+      status = 503;
+      const orphan = await image();
+      const orphanKeys = await closure(orphan);
+
+      const report = await delete_({}, later(), "", heliopolisEnv);
+
+      expect(report.error).toMatch(/503/);
+      expect(report.completed).toBe(false);
+      expect(await present(orphanKeys)).toBe(true);
+      expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM registry_manifests WHERE digest = ?1").bind(orphan).first("n")).toBe(1);
     });
   });
 });
