@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { MarketingShell } from "./shell/MarketingShell";
 import { AppShell } from "./shell/AppShell";
 import { validateSearch as validateCatalogSearch } from "./pages/learn/catalog-search";
+import { validateScenarioRegistrySearch } from "./pages/admin/scenario-registry-search";
 import {
   validateAdminPeopleSearch,
   validateOrganizationDetailSearch,
@@ -53,6 +54,67 @@ const indexRoute = createRoute({
   head: () => routeHead("Systems repair courses", DEFAULT_DESCRIPTION),
   pendingComponent: FullPageRoutePending,
   component: lazyRouteComponent(() => import("./pages/Landing"), "Landing"),
+});
+
+const publicCatalogRoute = createRoute({
+  getParentRoute: () => marketingLayoutRoute,
+  path: "catalog",
+  head: () =>
+    routeHead(
+      "Courses",
+      "The public Intar courses: lectures that teach the idea, and scenarios to apply it in.",
+    ),
+  pendingComponent: FullPageRoutePending,
+  component: lazyRouteComponent(
+    () => import("./pages/public/PublicCatalog"),
+    "PublicCatalog",
+  ),
+});
+
+const publicCourseRoute = createRoute({
+  getParentRoute: () => marketingLayoutRoute,
+  path: "catalog/$courseId",
+  head: () =>
+    routeHead(
+      "Course",
+      "What an Intar course covers, its lectures, and an excerpt from the first one.",
+    ),
+  pendingComponent: FullPageRoutePending,
+  component: lazyRouteComponent(
+    () => import("./pages/public/PublicCourse"),
+    "PublicCourse",
+  ),
+});
+
+const desktopAppRoute = createRoute({
+  getParentRoute: () => marketingLayoutRoute,
+  path: "desktop",
+  head: () =>
+    routeHead(
+      "Desktop app",
+      "Run Intar scenarios on your own Mac with the desktop app.",
+    ),
+  pendingComponent: FullPageRoutePending,
+  component: lazyRouteComponent(
+    () => import("./pages/public/DesktopApp"),
+    "DesktopApp",
+  ),
+});
+
+const imprintRoute = createRoute({
+  getParentRoute: () => marketingLayoutRoute,
+  path: "imprint",
+  head: () => routeHead("Legal notice", "Legal notice (Impressum) for intar.dev."),
+  pendingComponent: FullPageRoutePending,
+  component: lazyRouteComponent(() => import("./pages/public/Legal"), "Imprint"),
+});
+
+const privacyRoute = createRoute({
+  getParentRoute: () => marketingLayoutRoute,
+  path: "privacy",
+  head: () => routeHead("Privacy policy", "How intar.dev processes personal data."),
+  pendingComponent: FullPageRoutePending,
+  component: lazyRouteComponent(() => import("./pages/public/Legal"), "Privacy"),
 });
 
 const oauthConsentRoute = createRoute({
@@ -396,6 +458,7 @@ const adminBuildsRoute = createRoute({
 const adminScenariosRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
   path: "admin/scenarios",
+  validateSearch: validateScenarioRegistrySearch,
   head: () =>
     routeHead(
       "Scenario registry",
@@ -457,6 +520,11 @@ const adminUserDetailsRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   marketingLayoutRoute.addChildren([
     indexRoute,
+    publicCatalogRoute,
+    publicCourseRoute,
+    desktopAppRoute,
+    imprintRoute,
+    privacyRoute,
     oauthConsentRoute,
     organizationSignInRoute,
     organizationDirectSignInRoute,

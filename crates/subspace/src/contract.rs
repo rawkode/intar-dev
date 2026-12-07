@@ -58,6 +58,10 @@ pub struct LocalRunV1 {
     pub execution_id: Option<String>,
     pub generation: Option<u64>,
     pub machines: Vec<LocalRunMachineV1>,
+    /// More keys the run's machines let in, in OpenSSH form: a workshop
+    /// host's, for its shell into the lab. intar names none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extra_authorized_keys: Vec<String>,
 }
 
 /// One machine of a local run.
@@ -132,6 +136,10 @@ pub struct CatalogCourseV1 {
     /// Lectures unlock in order.
     pub sequential: bool,
     pub lectures: Vec<CatalogLectureV1>,
+    /// The learner may host this course's lectures as a workshop: a public
+    /// course, or one of an organization they own or administer.
+    #[serde(default)]
+    pub hostable: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, JsonSchema, PartialEq, Serialize)]
@@ -342,4 +350,85 @@ pub struct LocalReplayPartV1 {
     /// absent when this part's recording is missing.
     pub cast_artifact_id: Option<String>,
     pub size_bytes: Option<u64>,
+}
+
+/// `POST /api/local/workshop`: the lectures a host picked, from the public
+/// catalog or of organizations they administer, as one course to host as a
+/// workshop on a local network (`crates/abydos`). Fetching it lets the
+/// caller pull the digests it names until `expires_at_unix_ms`; it is kept
+/// on disk, so the workshop can be hosted again without a network.
+#[derive(Clone, Debug, Deserialize, Eq, JsonSchema, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkshopBundleV1 {
+    pub protocol: u16,
+    pub expires_at_unix_ms: u64,
+    pub course: WorkshopCourseV1,
+}
+
+/// One lecture a host picks for a workshop, as the catalog names it.
+#[derive(Clone, Debug, Deserialize, Eq, JsonSchema, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkshopPickV1 {
+    /// The catalog's organization; `None` for the public catalog.
+    pub organization_id: Option<String>,
+    pub course_id: String,
+    pub lecture_id: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, JsonSchema, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkshopCourseV1 {
+    pub course_id: String,
+    pub title: String,
+    pub body_markdown: String,
+    pub lectures: Vec<WorkshopLectureV1>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, JsonSchema, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkshopLectureV1 {
+    pub lecture_id: String,
+    pub title: String,
+    pub body_markdown: String,
+    /// The course it was picked from.
+    #[serde(default)]
+    pub course_title: String,
+    /// Absent on a lecture without a lab, and on one whose images are not built.
+    pub lab: Option<WorkshopLabV1>,
+    /// The lecture has a lab whose images are not built for this processor yet.
+    #[serde(default)]
+    pub waiting: bool,
+}
+
+/// A lecture's lab: its live revision's learner content and what each
+/// machine boots from.
+#[derive(Clone, Debug, Deserialize, Eq, JsonSchema, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkshopLabV1 {
+    pub scenario_id: String,
+    pub rev: String,
+    pub guest_contract: u32,
+    pub title: String,
+    pub briefing: String,
+    pub solution: String,
+    pub hints: Vec<intar_contracts::scenario::HintV1>,
+    pub tasks: Vec<intar_contracts::scenario::RevisionTaskV1>,
+    pub machines: Vec<WorkshopMachineV1>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, JsonSchema, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkshopMachineV1 {
+    pub name: String,
+    pub image: String,
+    pub spec: String,
+    pub kino: String,
+    pub cpu_millis: u64,
+    pub memory_mib: u64,
+    pub disk_mib: u64,
+    pub egress: bool,
+    pub terminal: bool,
+    /// The machine is a node of a Talos cluster.
+    pub cluster: bool,
+    pub peers: Vec<String>,
 }

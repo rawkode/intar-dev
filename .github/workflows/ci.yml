@@ -28,7 +28,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Checkout
-        uses: namespacelabs/nscloud-checkout-action@66f2dc6f6c42a8ac6c4e53473c4840006822831e # v9
+        uses: namespacelabs/nscloud-checkout-action@c79409f8642d7fca9c1169a97f84d7ada5de1f9e # v9
         with:
           persist-credentials: false
       - name: Set up cuenv
@@ -56,7 +56,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout
-        uses: namespacelabs/nscloud-checkout-action@66f2dc6f6c42a8ac6c4e53473c4840006822831e # v9
+        uses: namespacelabs/nscloud-checkout-action@c79409f8642d7fca9c1169a97f84d7ada5de1f9e # v9
         with:
           persist-credentials: false
       - name: Set up cuenv
@@ -90,7 +90,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout
-        uses: namespacelabs/nscloud-checkout-action@66f2dc6f6c42a8ac6c4e53473c4840006822831e # v9
+        uses: namespacelabs/nscloud-checkout-action@c79409f8642d7fca9c1169a97f84d7ada5de1f9e # v9
         with:
           persist-credentials: false
       - name: Set up cuenv
@@ -108,7 +108,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout
-        uses: namespacelabs/nscloud-checkout-action@66f2dc6f6c42a8ac6c4e53473c4840006822831e # v9
+        uses: namespacelabs/nscloud-checkout-action@c79409f8642d7fca9c1169a97f84d7ada5de1f9e # v9
         with:
           persist-credentials: false
       - name: Set up cuenv
@@ -137,7 +137,7 @@ jobs:
           include-hidden-files: true
           overwrite: true
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 90
   kino:
     if: needs.changes.outputs.kino == 'true'
     needs: changes
@@ -147,7 +147,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Checkout
-        uses: namespacelabs/nscloud-checkout-action@66f2dc6f6c42a8ac6c4e53473c4840006822831e # v9
+        uses: namespacelabs/nscloud-checkout-action@c79409f8642d7fca9c1169a97f84d7ada5de1f9e # v9
         with:
           persist-credentials: false
       - name: Set up cuenv
@@ -165,7 +165,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Checkout
-        uses: namespacelabs/nscloud-checkout-action@66f2dc6f6c42a8ac6c4e53473c4840006822831e # v9
+        uses: namespacelabs/nscloud-checkout-action@c79409f8642d7fca9c1169a97f84d7ada5de1f9e # v9
         with:
           persist-credentials: false
       - name: Set up cuenv
@@ -187,7 +187,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: namespacelabs/nscloud-checkout-action@66f2dc6f6c42a8ac6c4e53473c4840006822831e # v9
+        uses: namespacelabs/nscloud-checkout-action@c79409f8642d7fca9c1169a97f84d7ada5de1f9e # v9
         with:
           persist-credentials: false
       - name: Set up cuenv
@@ -205,7 +205,7 @@ jobs:
           include-hidden-files: false
           overwrite: true
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 90
   web-build:
     name: web build
     if: needs.changes.outputs.web_touched == 'true' && needs.changes.outputs.web != 'true'
@@ -216,7 +216,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout
-        uses: namespacelabs/nscloud-checkout-action@66f2dc6f6c42a8ac6c4e53473c4840006822831e # v9
+        uses: namespacelabs/nscloud-checkout-action@c79409f8642d7fca9c1169a97f84d7ada5de1f9e # v9
         with:
           persist-credentials: false
       - name: Set up cuenv
@@ -243,7 +243,7 @@ jobs:
           include-hidden-files: true
           overwrite: true
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 90
   changes:
     name: changes
     runs-on: ubuntu-24.04
@@ -286,7 +286,7 @@ jobs:
       contents: read
     timeout-minutes: 20
     container:
-      image: mcr.microsoft.com/playwright:v1.64.1-noble@sha256:7852dc5a7d72f5fe458a597d690f6c42fbc8e9e26ddfa95f8e6ef552558d9bbf
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
       options: --ipc=host
     steps:
       - name: Checkout
@@ -325,7 +325,7 @@ jobs:
   release-plan:
     name: release-plan
     needs: changes
-    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
@@ -344,7 +344,6 @@ jobs:
         id: plan
         env:
           BASE_SHA: ${{ needs.changes.outputs.base }}
-          RECHECK: ${{ needs.changes.outputs.rust }}
         run: cuenv task -p ci --package ci ci-release-plan
   release-dry-run:
     name: Release dry run ${{ matrix.tag }}
@@ -361,7 +360,7 @@ jobs:
     steps:
       - name: Checkout on Namespace
         if: matrix.runner != 'ubuntu-24.04'
-        uses: namespacelabs/nscloud-checkout-action@66f2dc6f6c42a8ac6c4e53473c4840006822831e # v9
+        uses: namespacelabs/nscloud-checkout-action@c79409f8642d7fca9c1169a97f84d7ada5de1f9e # v9
         with:
           persist-credentials: false
       - name: Checkout jailed agent release
@@ -374,11 +373,28 @@ jobs:
       - name: Preflight jailed release runner
         if: matrix.project == 'intar-agent'
         run: cuenv task -p ci --package ci release-preflight-jailed-release-runner
+      - name: Set the release version
+        env:
+          MANIFEST: ${{ matrix.manifest }}
+          PACKAGE: ${{ matrix.package }}
+          VERSION: ${{ matrix.version }}
+        run: cuenv task -p ci --package ci release-apply-version
       - name: Set up Rust
         uses: ./.github/actions/setup-rust
         with:
           targets: aarch64-unknown-linux-musl
           namespace-cache: ${{ matrix.runner != 'ubuntu-24.04' }}
+      - name: Restore the agent release's Cargo cache
+        if: matrix.project == 'intar-agent'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |-
+            target/x86_64-unknown-linux-musl
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: intar-agent-release-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: intar-agent-release-${{ hashFiles('rust-toolchain.toml') }}-
       - name: Build the app's bundle
         if: matrix.project == 'intar-desktop'
         env:

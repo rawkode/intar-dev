@@ -42,7 +42,9 @@ WantedBy=multi-user.target
 pub(crate) const GUEST_LOADER: &str = r#"#!/bin/sh
 # /usr/lib/intar/guest-loader: changes only with the guest contract
 set -eu
-i=0; while [ ! -b /dev/vdb ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done
+i=0; while [ ! -b /dev/vdb ] && [ ! -b /dev/wdb ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done
+# unkernel names its disks wda, wdb, wdc: give them the names Kino expects
+for d in a b c; do [ -e /dev/vd$d ] || [ ! -b /dev/wd$d ] || ln -s wd$d /dev/vd$d; done
 # a build VM boots this base with the INTARBUILD seed at vdb: not a run boot, nothing to do
 [ "$(blkid -p -s LABEL -o value /dev/vdb 2>/dev/null)" = INTARRUN ] || exit 0
 mkdir -p /run/intar/run
@@ -361,7 +363,7 @@ mod tests {
     fn the_baked_platform_is_pinned_to_the_image_format() {
         const PINNED: (&str, &str) = (
             "intar-image-4",
-            "f5eb8b4c2f9b7e09d6420fb9a7f1d49feb2d02616fca4fcdfb3e2858d14774f2",
+            "e9f189ec9e7570d7bd892376a87084f6c08d9b59cde4c2798058c5dae2df0693",
         );
         assert_eq!(
             (IMAGE_FORMAT, baked_platform_digest().as_str()),

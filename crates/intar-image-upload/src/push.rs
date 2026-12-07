@@ -8,6 +8,14 @@
 //! 3. `POST /registry/v1/builds/<build_id>/result?attempt=<n>` with
 //!    `{"image_digest"}`; the attempt fences out a superseded one.
 //!
+//! Once intar names Heliopolis (`/heliopolis/token` answers a push token
+//! and the registry rather than 404), step 1 goes there instead: a `HEAD
+//! /v2/machines/blobs/<digest>` and, for a blob it lacks, one monolithic
+//! upload, at most [`HELIOPOLIS_BLOB_CONCURRENCY`] at a time. Only the
+//! Heliopolis token goes there; a 401 renews it once, and a 403 (a
+//! pipeline's byte budget is spent) fails the push. Steps 2 and 3 stay on
+//! intar, which registers the manifest with Heliopolis.
+//!
 //! Every call carries the bearer token and the session header. A transport
 //! error, a 429 or a 5xx is retried; a 409 and every other refusal fail the
 //! push. A session the registry stops admitting restarts the push from its
@@ -24,7 +32,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use intar_contracts::oci::{Architecture, OCI_MANIFEST_MEDIA_TYPE, OciDigest, OciManifestV1};
@@ -42,6 +50,13 @@ use crate::session::{
 pub const REGISTRY_SESSION_HEADER: &str = SESSION_HEADER;
 /// Blobs in flight at once.
 pub const BLOB_CONCURRENCY: usize = 8;
+const MIB: u64 = 1024 * 1024;
+
+/// Blobs in flight at once to Heliopolis, below the 8 open uploads it allows
+/// a pipeline's budget: a retry may find a dropped upload still open.
+pub const HELIOPOLIS_BLOB_CONCURRENCY: usize = 4;
+/// A Heliopolis token is renewed this long before its end.
+const HELIOPOLIS_TOKEN_MARGIN: Duration = Duration::from_secs(60);
 /// What a build's push tells the registry it is for.
 const PUSH_INTENT: &str = "image_build";
 /// Tries of one registry call before the push fails.
@@ -62,6 +77,8 @@ const BUSY_BACKOFFS: u32 = 30;
 const BUSY_WAIT_CAP: Duration = Duration::from_secs(15);
 const REGISTRY_PAUSED_CODE: &str = "registry_paused";
 const REGISTRY_SWEEP_CODE: &str = "registry_sweep_in_progress";
+/// intar could not reach Heliopolis before it wrote anything.
+const HELIOPOLIS_UNAVAILABLE_CODE: &str = "heliopolis_unavailable";
 const RESULT_RECORDED_CODE: &str = "build_result_recorded";
 /// A pipeline's write found its writer's lease run out: nothing was written,
 /// and the same call passes again.
@@ -77,6 +94,8 @@ pub struct RegistryPusher {
     root: url::Url,
     token: String,
     client: Client,
+    /// What `/heliopolis/token` answered: None until asked.
+    heliopolis: Mutex<Option<Heliopolis>>,
     /// The first retry's wait; later ones grow linearly to [`BACKOFF_CAP`].
     backoff: Duration,
 }
@@ -102,8 +121,103 @@ impl RegistryPusher {
             root,
             token: token.trim().to_owned(),
             client: Client::builder().timeout(REQUEST_TIMEOUT).build()?,
+            heliopolis: Mutex::new(None),
             backoff: Duration::from_millis(500),
         })
+    }
+
+    /// Heliopolis's registry and a push token, or None while intar answers
+    /// `/heliopolis/token` with 404 (Heliopolis is off): blobs then go to
+    /// `/registry/v1` as before. Any other refusal fails the push, since
+    /// intar then takes no blob of a machine image. Kept until shortly
+    /// before the token ends; `failed` renews it, unless another blob did.
+    fn heliopolis(&self, failed: Option<&str>) -> Result<Option<(url::Url, String)>> {
+        let mut kept = self
+            .heliopolis
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // An off answer ends at once: each push of blobs asks again, so a
+        // push that waits out a busy registry follows Heliopolis switching on.
+        if let Some(heliopolis) = kept.as_ref()
+            && std::time::Instant::now() < heliopolis.until
+            && failed.is_none_or(|failed| failed != heliopolis.token)
+        {
+            return Ok(heliopolis.granted());
+        }
+        let heliopolis = self.heliopolis_token()?;
+        let granted = heliopolis.granted();
+        *kept = Some(heliopolis);
+        Ok(granted)
+    }
+
+    fn heliopolis_token(&self) -> Result<Heliopolis> {
+        #[derive(serde::Deserialize)]
+        struct Granted {
+            token: String,
+            expires_in: u64,
+            registry: String,
+        }
+        let mut url = self.root.join("/heliopolis/token")?;
+        url.query_pairs_mut()
+            .append_pair("scope", "repository:machines:push");
+        let mut attempt = 1;
+        loop {
+            let wait = match self.client.get(url.clone()).bearer_auth(&self.token).send() {
+                Ok(response) if response.status() == StatusCode::NOT_FOUND => {
+                    return Ok(Heliopolis {
+                        registry: None,
+                        token: String::new(),
+                        until: std::time::Instant::now(),
+                    });
+                }
+                Ok(response) if response.status().is_success() => {
+                    let granted: Granted = response.json()?;
+                    if granted.token.is_empty() {
+                        return Err(Error::InvalidConfig("the Heliopolis token is empty"));
+                    }
+                    return Ok(Heliopolis {
+                        registry: Some(heliopolis_registry(&granted.registry)?),
+                        token: granted.token,
+                        until: std::time::Instant::now() + kept_for(granted.expires_in),
+                    });
+                }
+                Ok(response) => {
+                    let status = response.status();
+                    let retry_after = retry_after(response.headers());
+                    let body = response.text().unwrap_or_default();
+                    if !(status == StatusCode::TOO_MANY_REQUESTS || status.is_server_error())
+                        || attempt >= CALL_ATTEMPTS
+                    {
+                        return Err(Error::HttpStatus { status, body });
+                    }
+                    let wait = retry_after.unwrap_or_else(|| self.backoff_for(attempt));
+                    tracing::warn!(
+                        %status,
+                        attempt,
+                        of = CALL_ATTEMPTS,
+                        wait_s = wait.as_secs_f64(),
+                        "push: intar /heliopolis/token answered a retryable status; retrying"
+                    );
+                    wait
+                }
+                Err(error) if attempt >= CALL_ATTEMPTS || error.is_builder() => {
+                    return Err(Error::Http(error));
+                }
+                Err(error) => {
+                    let wait = self.backoff_for(attempt);
+                    tracing::warn!(
+                        %error,
+                        attempt,
+                        of = CALL_ATTEMPTS,
+                        wait_s = wait.as_secs_f64(),
+                        "push: intar /heliopolis/token did not answer; retrying"
+                    );
+                    wait
+                }
+            };
+            std::thread::sleep(wait);
+            attempt += 1;
+        }
     }
 
     #[cfg(test)]
@@ -246,17 +360,32 @@ impl RegistryPusher {
             }
             pushed.push((manifest.clone(), bytes));
         }
+        tracing::info!(
+            images = manifests.len(),
+            blobs = digests.len(),
+            "push: starting"
+        );
+        let started = std::time::Instant::now();
         let mut restarts = 0;
         let mut busy_restarts = 0;
         loop {
             let session = match self.open_session() {
                 Err(error) if registry_busy(&error) && busy_restarts < BUSY_RESTARTS => {
                     busy_restarts += 1;
-                    std::thread::sleep(self.busy_wait());
+                    let wait = self.busy_wait();
+                    tracing::warn!(
+                        %error,
+                        restart = busy_restarts,
+                        of = BUSY_RESTARTS,
+                        wait_s = wait.as_secs_f64(),
+                        "push: the registry is busy; waiting to open a session"
+                    );
+                    std::thread::sleep(wait);
                     continue;
                 }
                 opened => opened?,
             };
+            tracing::info!(session = %session.id, "push: upload session open");
             let result = self.push_in(&session, &blobs, &digests, &pushed, result_url, body);
             let beat = session.heartbeat.stop();
             let lost = matches!(beat, Some(BeatFailure::Superseded))
@@ -268,16 +397,35 @@ impl RegistryPusher {
             });
             if lost && result.is_err() && restarts < SESSION_RESTARTS {
                 restarts += 1;
+                tracing::warn!(
+                    session = %session.id,
+                    restart = restarts,
+                    of = SESSION_RESTARTS,
+                    "push: the upload session was lost; starting over in a new one"
+                );
                 continue;
             }
             // Every step is repeatable: a blob that is stored is found by its
             // HEAD, and a recorded result answers the same again.
-            if matches!(&result, Err(error) if registry_busy(error))
+            if let Err(error) = &result
+                && registry_busy(error)
                 && busy_restarts < BUSY_RESTARTS
             {
                 busy_restarts += 1;
-                std::thread::sleep(self.busy_wait());
+                let wait = self.busy_wait();
+                tracing::warn!(
+                    %error,
+                    restart = busy_restarts,
+                    of = BUSY_RESTARTS,
+                    wait_s = wait.as_secs_f64(),
+                    "push: the registry is busy; waiting, then starting over"
+                );
+                std::thread::sleep(wait);
                 continue;
+            }
+            match &result {
+                Ok(_) => tracing::info!(seconds = started.elapsed().as_secs_f64(), "push: done"),
+                Err(error) => tracing::error!(%error, "push: failed"),
             }
             return settle(session.id, result, beat, finish);
         }
@@ -294,6 +442,10 @@ impl RegistryPusher {
     ) -> Result<(OciDigest, String)> {
         self.push_blobs(session, blobs, digests)?;
         for (manifest, bytes) in manifests {
+            tracing::info!(
+                manifest = manifest.as_str(),
+                "push: registering the manifest"
+            );
             let url = self
                 .root
                 .join(&format!("manifests/{}", manifest.as_str()))?;
@@ -309,6 +461,7 @@ impl RegistryPusher {
             .first()
             .map(|(manifest, _)| manifest.clone())
             .ok_or(Error::InvalidConfig("a push names at least one image"))?;
+        tracing::info!("push: recording the result");
         match self.call(session, || {
             Ok(self.client.post(result_url.clone()).json(body))
         }) {
@@ -346,22 +499,87 @@ impl RegistryPusher {
         Ok(serde_json::from_str::<Recorded>(&body)?.image_digest)
     }
 
-    /// HEAD each blob and PUT the missing ones, [`BLOB_CONCURRENCY`] at a
-    /// time; the first failure stops the rest.
+    /// HEAD each blob and PUT the missing ones, to Heliopolis when intar
+    /// names it. intar answers its own blob route with 410 once Heliopolis
+    /// is on, so a push that heard "off" just before asks again and sends
+    /// the blobs there.
     fn push_blobs(&self, session: &Session, blobs: &Path, digests: &[OciDigest]) -> Result<()> {
+        let heliopolis = self.heliopolis(None)?.is_some();
+        match self.push_blobs_to(session, blobs, digests, heliopolis) {
+            Err(Error::HttpStatus { status, .. })
+                if !heliopolis
+                    && status == StatusCode::GONE
+                    && self.heliopolis(None)?.is_some() =>
+            {
+                tracing::warn!(
+                    "push: intar moved blobs to Heliopolis meanwhile; sending them there"
+                );
+                self.push_blobs_to(session, blobs, digests, true)
+            }
+            pushed => pushed,
+        }
+    }
+
+    /// [`Self::push_blobs`] to one place, [`BLOB_CONCURRENCY`] at a time;
+    /// the first failure stops the rest.
+    fn push_blobs_to(
+        &self,
+        session: &Session,
+        blobs: &Path,
+        digests: &[OciDigest],
+        heliopolis: bool,
+    ) -> Result<()> {
+        let concurrency = if heliopolis {
+            HELIOPOLIS_BLOB_CONCURRENCY
+        } else {
+            BLOB_CONCURRENCY
+        };
+        let size = |digest: &OciDigest| {
+            std::fs::metadata(blobs.join(digest.hex())).map_or(0, |metadata| metadata.len())
+        };
+        let total_bytes: u64 = digests.iter().map(size).sum();
+        tracing::info!(
+            blobs = digests.len(),
+            mib = total_bytes / MIB,
+            to = if heliopolis { "heliopolis" } else { "intar" },
+            "push: sending blobs"
+        );
+        let started = std::time::Instant::now();
+        let every = (digests.len() / 10).max(1);
+        let done = AtomicUsize::new(0);
+        let done_bytes = AtomicU64::new(0);
         let next = AtomicUsize::new(0);
         let failed = AtomicBool::new(false);
         let first_error = Mutex::new(None);
         std::thread::scope(|scope| {
-            for _ in 0..BLOB_CONCURRENCY.min(digests.len()) {
+            for _ in 0..concurrency.min(digests.len()) {
                 scope.spawn(|| {
                     while !failed.load(Ordering::SeqCst) {
                         let Some(digest) = digests.get(next.fetch_add(1, Ordering::SeqCst)) else {
                             return;
                         };
-                        if let Err(error) =
-                            self.push_blob(session, &blobs.join(digest.hex()), digest)
-                        {
+                        let path = blobs.join(digest.hex());
+                        let pushed = if heliopolis {
+                            self.push_blob_to_heliopolis(session, &path, digest)
+                        } else {
+                            self.push_blob(session, &path, digest)
+                        };
+                        if pushed.is_ok() {
+                            let blob = size(digest);
+                            let bytes = done_bytes.fetch_add(blob, Ordering::SeqCst) + blob;
+                            let count = done.fetch_add(1, Ordering::SeqCst) + 1;
+                            if count.is_multiple_of(every) || count == digests.len() {
+                                tracing::info!(
+                                    done = count,
+                                    of = digests.len(),
+                                    mib = bytes / MIB,
+                                    of_mib = total_bytes / MIB,
+                                    seconds = started.elapsed().as_secs_f64(),
+                                    "push: blobs sent"
+                                );
+                            }
+                        }
+                        if let Err(error) = pushed {
                             failed.store(true, Ordering::SeqCst);
                             first_error
                                 .lock()
@@ -398,6 +616,107 @@ impl RegistryPusher {
                 .body(Body::sized(file, length)))
         })?;
         Ok(())
+    }
+
+    /// One blob to Heliopolis's `machines`: a HEAD, then a monolithic upload
+    /// when it is not there.
+    fn push_blob_to_heliopolis(
+        &self,
+        session: &Session,
+        path: &Path,
+        digest: &OciDigest,
+    ) -> Result<()> {
+        let blob = format!("/v2/machines/blobs/{}", digest.as_str());
+        let head = self.send_heliopolis(
+            session,
+            |registry| Ok(self.client.head(registry.join(&blob)?)),
+            true,
+        )?;
+        if head.status().is_success() {
+            return Ok(());
+        }
+        let upload = format!("/v2/machines/blobs/uploads/?digest={}", digest.as_str());
+        self.send_heliopolis(
+            session,
+            |registry| {
+                let file = std::fs::File::open(path)?;
+                let length = file.metadata()?.len();
+                Ok(self
+                    .client
+                    .post(registry.join(&upload)?)
+                    .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
+                    .body(Body::sized(file, length)))
+            },
+            false,
+        )?;
+        Ok(())
+    }
+
+    /// [`Self::send`] to Heliopolis, with its token instead of intar's
+    /// bearer and session: a 401 renews the token once, and a 403 (the
+    /// budget is spent) is final like every refusal but a 429 or a 5xx.
+    fn send_heliopolis(
+        &self,
+        session: &Session,
+        request: impl Fn(&url::Url) -> Result<RequestBuilder>,
+        head: bool,
+    ) -> Result<Response> {
+        let mut attempt = 1;
+        let mut failed: Option<String> = None;
+        let mut renewed = false;
+        loop {
+            session.require_live()?;
+            let (registry, token) = self
+                .heliopolis(failed.as_deref())?
+                .ok_or(Error::InvalidConfig("intar no longer names Heliopolis"))?;
+            let wait = match request(&registry)?.bearer_auth(&token).send() {
+                Ok(response) if response.status().is_success() => return Ok(response),
+                Ok(response) if head && response.status() == StatusCode::NOT_FOUND => {
+                    return Ok(response);
+                }
+                Ok(response) if response.status() == StatusCode::UNAUTHORIZED && !renewed => {
+                    renewed = true;
+                    tracing::info!("push: Heliopolis refused the token; renewing it once");
+                    failed = Some(token);
+                    continue;
+                }
+                Ok(response) => {
+                    let status = response.status();
+                    let retry_after = retry_after(response.headers());
+                    let body = response.text().unwrap_or_default();
+                    let retryable =
+                        status == StatusCode::TOO_MANY_REQUESTS || status.is_server_error();
+                    if !retryable || attempt >= CALL_ATTEMPTS {
+                        return Err(Error::HttpStatus { status, body });
+                    }
+                    let wait = retry_after.unwrap_or_else(|| self.backoff_for(attempt));
+                    tracing::warn!(
+                        %status,
+                        attempt,
+                        of = CALL_ATTEMPTS,
+                        wait_s = wait.as_secs_f64(),
+                        "push: Heliopolis answered a retryable status; retrying"
+                    );
+                    wait
+                }
+                Err(error) if attempt >= CALL_ATTEMPTS || error.is_builder() => {
+                    return Err(Error::Http(error));
+                }
+                Err(error) => {
+                    let wait = self.backoff_for(attempt);
+                    tracing::warn!(
+                        %error,
+                        attempt,
+                        of = CALL_ATTEMPTS,
+                        wait_s = wait.as_secs_f64(),
+                        "push: Heliopolis did not answer; retrying"
+                    );
+                    wait
+                }
+            };
+            std::thread::sleep(wait);
+            attempt += 1;
+        }
     }
 
     /// One call that must succeed.
@@ -439,12 +758,30 @@ impl RegistryPusher {
                     if !retryable || attempt >= CALL_ATTEMPTS {
                         return Err(Error::HttpStatus { status, body });
                     }
-                    retry_after.unwrap_or_else(|| self.backoff_for(attempt))
+                    let wait = retry_after.unwrap_or_else(|| self.backoff_for(attempt));
+                    tracing::warn!(
+                        %status,
+                        attempt,
+                        of = CALL_ATTEMPTS,
+                        wait_s = wait.as_secs_f64(),
+                        "push: intar answered a retryable status; retrying"
+                    );
+                    wait
                 }
                 Err(error) if attempt >= CALL_ATTEMPTS || error.is_builder() => {
                     return Err(Error::Http(error));
                 }
-                Err(_) => self.backoff_for(attempt),
+                Err(error) => {
+                    let wait = self.backoff_for(attempt);
+                    tracing::warn!(
+                        %error,
+                        attempt,
+                        of = CALL_ATTEMPTS,
+                        wait_s = wait.as_secs_f64(),
+                        "push: intar did not answer; retrying"
+                    );
+                    wait
+                }
             };
             std::thread::sleep(wait);
             attempt += 1;
@@ -622,7 +959,7 @@ fn settle<T>(
 
 /// A body with a session code: the session no longer protected the call.
 /// The registry refuses writers for now: it is paused (a website deploy holds
-/// it) or a clean-up sweep runs. Its answer is a 409 naming one of the two,
+/// it), a clean-up sweep runs, or Heliopolis did not answer it. Its answer is a 409 naming one of the two,
 /// or a 409 without a body: the blob check is a HEAD, which carries none, and
 /// that route's own answers are only 200 and 404.
 fn registry_busy(error: &Error) -> bool {
@@ -638,7 +975,7 @@ fn registry_busy(error: &Error) -> bool {
     serde_json::from_str::<serde_json::Value>(body).is_ok_and(|value| {
         matches!(
             value.get("code").and_then(serde_json::Value::as_str),
-            Some(REGISTRY_PAUSED_CODE | REGISTRY_SWEEP_CODE)
+            Some(REGISTRY_PAUSED_CODE | REGISTRY_SWEEP_CODE | HELIOPOLIS_UNAVAILABLE_CODE)
         )
     })
 }
@@ -724,3 +1061,49 @@ fn retry_after(headers: &reqwest::header::HeaderMap) -> Option<Duration> {
 
 #[cfg(test)]
 mod tests;
+
+/// How long a token of `expires_in` seconds is used: until shortly before
+/// it ends, and half its life when it is that short (it ends with the
+/// credential it was minted from), never not at all.
+fn kept_for(expires_in: u64) -> Duration {
+    let lifetime = Duration::from_secs(expires_in);
+    lifetime
+        .saturating_sub(HELIOPOLIS_TOKEN_MARGIN)
+        .max(lifetime / 2)
+}
+
+/// What `/heliopolis/token` answered.
+struct Heliopolis {
+    /// None while Heliopolis is off.
+    registry: Option<url::Url>,
+    token: String,
+    until: std::time::Instant,
+}
+
+impl Heliopolis {
+    fn granted(&self) -> Option<(url::Url, String)> {
+        self.registry
+            .clone()
+            .map(|registry| (registry, self.token.clone()))
+    }
+}
+
+/// The registry `/heliopolis/token` names: https, or http on loopback for a
+/// local run. Only Heliopolis tokens are ever sent there.
+fn heliopolis_registry(text: &str) -> Result<url::Url> {
+    let url = url::Url::parse(text)?;
+    let host = url.host_str().unwrap_or_default();
+    let loopback = host == "localhost"
+        || host
+            .trim_start_matches('[')
+            .trim_end_matches(']')
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback());
+    if url.scheme() == "https" || (url.scheme() == "http" && loopback) {
+        Ok(url)
+    } else {
+        Err(Error::InvalidConfig(
+            "intar named a Heliopolis registry that is not https",
+        ))
+    }
+}

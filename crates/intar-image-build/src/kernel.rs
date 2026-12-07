@@ -38,9 +38,9 @@ pub const KERNEL_SOURCE_VERSION: &str = "6.12.118-1";
 /// Upstream version that the Debian source package is based on.
 pub const KERNEL_UPSTREAM_VERSION: &str = "6.12.118";
 
-/// Value of CONFIG_LOCALVERSION. The compile unit keeps the upstream 6.12 ABI,
-/// so the release string stays inside the shape guests expect from uname -r.
-pub const KERNEL_LOCALVERSION: &str = "-intar-cutover";
+/// Value of CONFIG_LOCALVERSION: none, so the release string is the upstream
+/// version, the shape guests expect from uname -r.
+pub const KERNEL_LOCALVERSION: &str = "";
 
 /// Directory that holds the source files: the pool of the same dated
 /// snapshot as [`KERNEL_APT_SNAPSHOT`]. Debian's moving pool drops a version
@@ -170,6 +170,8 @@ pub const KERNEL_REQUIRED_BUILTINS: &[&str] = &[
     "CONFIG_NFT_CT",
     "CONFIG_NFT_REJECT",
     "CONFIG_NFT_REJECT_INET",
+    "CONFIG_NFT_LIMIT",
+    "CONFIG_NFT_LOG",
     "CONFIG_NF_CONNTRACK",
     "CONFIG_NF_NAT",
     "CONFIG_IP_NF_IPTABLES",
@@ -190,12 +192,45 @@ pub const KERNEL_REQUIRED_BUILTINS: &[&str] = &[
     "CONFIG_IP_SET_HASH_IP",
     "CONFIG_IP_SET_HASH_NET",
     "CONFIG_NETFILTER_XT_SET",
+    // kube-router matches bridged pod traffic with `-m physdev`.
+    "CONFIG_NETFILTER_XT_MATCH_PHYSDEV",
     "CONFIG_BRIDGE",
     "CONFIG_BRIDGE_NETFILTER",
     "CONFIG_VXLAN",
     "CONFIG_VETH",
     "CONFIG_TUN",
     "CONFIG_PACKET",
+    // Falco's modern eBPF probe: BTF and the tracing it attaches to.
+    "CONFIG_DEBUG_INFO_BTF",
+    "CONFIG_PERF_EVENTS",
+    "CONFIG_FTRACE_SYSCALLS",
+    "CONFIG_BPF_EVENTS",
+    "CONFIG_BPF_JIT",
+    // Cilium's datapath.
+    "CONFIG_NET_CLS_BPF",
+    "CONFIG_NET_CLS_ACT",
+    "CONFIG_NET_ACT_BPF",
+    "CONFIG_NET_SCH_INGRESS",
+    "CONFIG_SCHEDSTATS",
+    "CONFIG_CRYPTO_SHA1",
+    "CONFIG_CRYPTO_USER_API_HASH",
+    "CONFIG_NETFILTER_XT_TARGET_CT",
+    "CONFIG_NETFILTER_XT_TARGET_TPROXY",
+    "CONFIG_NETFILTER_XT_MATCH_SOCKET",
+    "CONFIG_IP_MULTIPLE_TABLES",
+    "CONFIG_IPV6_MULTIPLE_TABLES",
+    "CONFIG_CGROUP_NET_CLASSID",
+    // Cilium's transparent encryption: WireGuard and IPsec.
+    "CONFIG_WIREGUARD",
+    "CONFIG_XFRM_USER",
+    "CONFIG_INET_ESP",
+    "CONFIG_INET6_ESP",
+    "CONFIG_CRYPTO_GCM",
+    "CONFIG_CRYPTO_SEQIV",
+    "CONFIG_CRYPTO_CBC",
+    "CONFIG_CRYPTO_HMAC",
+    "CONFIG_CRYPTO_SHA256",
+    "CONFIG_CRYPTO_AES",
 ];
 
 /// What only an x86 guest needs built in, on top of [`KERNEL_REQUIRED_BUILTINS`].
@@ -450,11 +485,11 @@ const KERNEL_ARTIFACT_RELEASES: &str = "https://github.com/intar-dev/intar-dev/r
 /// set; these pins are what an image trusts, the release is only where the
 /// bytes are kept. A profile change needs new pins: run the workflow on the
 /// branch, then put the checksums it prints here.
-pub const KERNEL_ARTIFACT_SET: &str = "9f2915182a77";
+pub const KERNEL_ARTIFACT_SET: &str = "a56b9fe30360";
 const KERNEL_ARTIFACT_SHA256_AMD64: &str =
-    "a27b09570dd4e19b83cec87a0e3aa16d3954bc9d1b19113af735aef456fe4b19";
+    "f8d99fe9934dd9d977d259d22e867064f40f96b38630ff59f06b82c1f8a869f4";
 const KERNEL_ARTIFACT_SHA256_ARM64: &str =
-    "7751bd3ada6914536cc0182dc28aef9e083fb234d411d298b34efe2c1a755d08";
+    "2ef9c715cf8d1e28b3714b3e1c86701e1adab5c61e9c1007178419ec516e92f3";
 
 /// The identity of the kernels this source builds, for both architectures:
 /// every input that decides a published file's bytes.
@@ -625,12 +660,9 @@ mod tests {
 
     #[test]
     fn kernel_release_and_boot_artifact_names_are_stable() {
-        assert_eq!(kernel_release(), "6.12.118-intar-cutover");
-        assert_eq!(kernel_image_file_name(), "vmlinuz-6.12.118-intar-cutover");
-        assert_eq!(
-            kernel_initrd_file_name(),
-            "initrd.img-6.12.118-intar-cutover"
-        );
+        assert_eq!(kernel_release(), "6.12.118");
+        assert_eq!(kernel_image_file_name(), "vmlinuz-6.12.118");
+        assert_eq!(kernel_initrd_file_name(), "initrd.img-6.12.118");
     }
 
     #[test]
@@ -970,7 +1002,7 @@ mod tests {
         // The fragment is the only source of the built-in feature set, and the
         // ADDRTYPE, LOG, and NAT entries are required by the guest contract:
         // kube-proxy uses dst-type LOCAL matching, and the lab needs the nft
-        // nat, ct, and reject expressions.
+        // nat, ct, reject, limit, and log expressions.
         let script = render_kernel_build_script(&jobs_config(4));
         for symbol in [
             "CONFIG_NETFILTER_XT_MATCH_ADDRTYPE",
@@ -980,6 +1012,8 @@ mod tests {
             "CONFIG_NFT_CT",
             "CONFIG_NFT_REJECT",
             "CONFIG_NFT_REJECT_INET",
+            "CONFIG_NFT_LIMIT",
+            "CONFIG_NFT_LOG",
             "CONFIG_NFT_NAT",
             "CONFIG_IP_NF_NAT",
             "CONFIG_NETFILTER_XT_NAT",

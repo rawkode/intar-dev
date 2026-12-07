@@ -67,6 +67,7 @@ jobs:
     runs-on: namespace-profile-linux-amd64-smol
     permissions:
       actions: read
+      attestations: read
       contents: read
     concurrency:
       group: website-production
@@ -80,7 +81,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Checkout exact main revision
-        uses: namespacelabs/nscloud-checkout-action@66f2dc6f6c42a8ac6c4e53473c4840006822831e # v9
+        uses: namespacelabs/nscloud-checkout-action@c79409f8642d7fca9c1169a97f84d7ada5de1f9e # v9
         with:
           persist-credentials: false
       - name: Set up cuenv
@@ -108,8 +109,10 @@ jobs:
       - name: Pin and verify production configuration
         working-directory: .
         run: cuenv task -p ci --package ci website-pin-production-config
-      - name: Inject the Kino pin
-        run: cuenv task -p ci --package ci website-pin-kino
+      - name: Pin the published releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: cuenv task -p ci --package ci website-pin-releases
       - name: Plan production D1 migrations
         id: migrations
         run: cuenv task -p ci --package ci website-plan-d1-migrations
@@ -128,6 +131,7 @@ jobs:
         id: hold
         env:
           CONTROL_PLANE_MAINTENANCE_BYPASS_SECRET: ${{ secrets.CONTROL_PLANE_MAINTENANCE_BYPASS_SECRET }}
+          MIGRATIONS_PENDING: ${{ steps.migrations.outputs.pending }}
         run: cuenv task -p ci --package ci website-hold-registry-collector
       - name: Enable maintenance for pending migrations
         if: steps.migrations.outputs.pending == 'true'

@@ -1,5 +1,13 @@
 # Changelog
 
+Releases since this file was last written have their notes on the GitHub release (`gh release view <prefix>/vX.Y.Z`); see "Releasing" in RELEASING.md.
+
+## agent/v0.30.1 (2026-11-25)
+
+### Bug fixes
+
+- **deps:** Bump libraries, cuenv and github actions to their latest releases (#549) (8d9ea6b4)
+
 ## agent/v0.30.0 (2026-11-24)
 
 ### Features

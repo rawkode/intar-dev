@@ -45,36 +45,21 @@
     // version 2, which builds and pushes a repository's images; 635a4d71 is
     // version 2 with a job for each image; 594dd143 is version 2 with an
     // amd64 and then an arm64 job for each image; 4eeb3200 also builds a
-    // Talos cluster's images as one set, and the source card names it. It
-    // has no tag yet, and the ones before it stay for a caller that still
-    // pins one.
-    "SCENARIO_PUBLISH_WORKFLOW_SHAS": "6c83304d76405e8297933e3e6c24044eca19fd75 a73e571caccc35b499fa11e021f4ac6a9546b647 b72793b3d9a51c81b339de8511cd98a00b5c68e4 635a4d711df45f12e7038cb2119d0d1d37089372 594dd143c4f586d106578a0ccb6c2a034b1a30d2 4eeb320034a0e0cc06a0c2847a0de5265d0bc66e",
+    // Talos cluster's images as one set, and the source card names it;
+    // ced70f6a also builds `parallel` images at once; 8e629963 also shows the
+    // CLI's build and push log in the job log. None has a tag yet, and the
+    // ones before them stay for a caller that still pins one.
+    "SCENARIO_PUBLISH_WORKFLOW_SHAS": "6c83304d76405e8297933e3e6c24044eca19fd75 a73e571caccc35b499fa11e021f4ac6a9546b647 b72793b3d9a51c81b339de8511cd98a00b5c68e4 635a4d711df45f12e7038cb2119d0d1d37089372 594dd143c4f586d106578a0ccb6c2a034b1a30d2 4eeb320034a0e0cc06a0c2847a0de5265d0bc66e ced70f6a1305a29be1c211c30e07a26ff16a35b0 8e62996391b08ab5d283c22dde31ec039b942e59",
     // The commits of SCENARIO_PUBLISH_WORKFLOW_SHAS whose image jobs build and
     // push a Talos cluster as one set, separated by commas or whitespace.
     // Empty: a bundle with a cluster is refused at upload.
-    "SCENARIO_CLUSTER_WORKFLOW_SHAS": "4eeb320034a0e0cc06a0c2847a0de5265d0bc66e",
-    // The intar-image-cli release the compiler descriptor names, and its
-    // release tarball sha256 per target as JSON, e.g. {"linux_amd64":"<hex>"}.
-    // While either is empty the descriptor answers 503. Releases up to 0.10.3
-    // compile the retired source format, so these stay empty until the
-    // release workflow's pin pull request names the first one that compiles
-    // the current format.
-    "SCENARIO_COMPILER_CLI_VERSION": "0.22.1",
-    // The desktop app's release an installed app is offered as its update,
-    // per system and processor, with the SHA-256 of its download:
-    // {"macos_arm64":{"version":"X.Y.Z","sha256":"<hex>"}}. Empty: the app
-    // is offered none. It is set by a reviewed change, never read from the
-    // release page, so a published release is offered only once that change
-    // is merged; the release workflow's pin pull request makes it
-    // (tools/workflows/release/web-pins.sh).
-    "JUMPER_RELEASE_JSON": "{\"macos_arm64\":{\"sha256\":\"98fbe85559a0892a96a3eaebeaef22b3239afc5d212a04f2a70e4f51763562fd\",\"version\":\"0.6.1\"}}",
+    "SCENARIO_CLUSTER_WORKFLOW_SHAS": "4eeb320034a0e0cc06a0c2847a0de5265d0bc66e ced70f6a1305a29be1c211c30e07a26ff16a35b0 8e62996391b08ab5d283c22dde31ec039b942e59",
     // Public run shares keep their terminal logs next to the run recordings.
     // Local workerd has no jurisdictions, so local configs leave this unset.
     "RUN_SHARE_JURISDICTION": "eu",
     // The public origin of SHARE_LIVE_BUCKET, and its zone for cache purges
     // (with the optional SHARE_LIVE_PURGE_TOKEN secret).
     "SHARE_LIVE_ORIGIN": "https://live.intar.dev",
-    "SCENARIO_COMPILER_CLI_SHA256": "{\"linux_amd64\":\"ef280b7051eee7a689e590e47ff7138f772b63d91cdf33e034a7e5995ce039d7\",\"linux_arm64\":\"4f856547f820584ebfcb6c0ccce837a967bc01b8c307e1bfbafff1d6d1960fc0\"}",
   },
   "vpc_services": [
     {
@@ -156,6 +141,16 @@
       "namespace_id": "88427092",
       "simple": {
         "limit": 30,
+        "period": 60,
+      },
+    },
+    {
+      // Heliopolis token requests per client IP: one per image a host or the
+      // desktop app pulls, so above what a host warming its images sends.
+      "name": "HELIOPOLIS_TOKEN_RATE_LIMITER",
+      "namespace_id": "88427094",
+      "simple": {
+        "limit": 600,
         "period": 60,
       },
     },

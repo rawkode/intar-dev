@@ -51,6 +51,12 @@ const MASK: char = '•';
 
 pub fn bind_keys(cx: &mut App) {
     let ctx = Some("TextInput");
+    // KeyBinding::new no longer resolves `secondary-`, and panics on it.
+    let (select_all, paste, copy, cut) = if cfg!(target_os = "macos") {
+        ("cmd-a", "cmd-v", "cmd-c", "cmd-x")
+    } else {
+        ("ctrl-a", "ctrl-v", "ctrl-c", "ctrl-x")
+    };
     cx.bind_keys([
         KeyBinding::new("backspace", Backspace, ctx),
         KeyBinding::new("delete", Delete, ctx),
@@ -58,11 +64,11 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("right", Right, ctx),
         KeyBinding::new("shift-left", SelectLeft, ctx),
         KeyBinding::new("shift-right", SelectRight, ctx),
-        KeyBinding::new("secondary-a", SelectAll, ctx),
-        KeyBinding::new("secondary-v", Paste, ctx),
+        KeyBinding::new(select_all, SelectAll, ctx),
+        KeyBinding::new(paste, Paste, ctx),
         KeyBinding::new("shift-insert", Paste, ctx),
-        KeyBinding::new("secondary-c", Copy, ctx),
-        KeyBinding::new("secondary-x", Cut, ctx),
+        KeyBinding::new(copy, Copy, ctx),
+        KeyBinding::new(cut, Cut, ctx),
         KeyBinding::new("home", Home, ctx),
         KeyBinding::new("end", End, ctx),
         KeyBinding::new("tab", FocusNext, ctx),
@@ -119,6 +125,14 @@ impl TextInput {
 
     pub fn text(&self) -> &str {
         &self.content
+    }
+
+    /// Replaces the text, with the cursor after it.
+    pub fn set_text(&mut self, text: impl Into<SharedString>, cx: &mut Context<Self>) {
+        self.content = text.into();
+        self.selected_range = self.content.len()..self.content.len();
+        self.marked_range = None;
+        cx.notify();
     }
 
     // ----- masking: content offsets ↔ displayed offsets ------------------------------------
@@ -567,14 +581,6 @@ struct PrepaintState {
     line: Option<ShapedLine>,
     cursor: Option<PaintQuad>,
     selection: Option<PaintQuad>,
-}
-
-impl IntoElement for TextElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
 }
 
 impl Element for TextElement {

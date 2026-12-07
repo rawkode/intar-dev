@@ -136,6 +136,17 @@ schema.#Project & {
 			#Cargo & {args: ["nextest", "run", "--workspace"]},
 		]
 
+		// The gate release.yml runs for a commit CI did not pass: verify's,
+		// without the desktop app. It alone links GPUI's desktop libraries,
+		// which the release runners lack, and its own gate covers it there.
+		"verify-release": [
+			_t.verify[0],
+			_t.verify[1],
+			_t."fmt-check",
+			#Cargo & {args: ["clippy", "--workspace", "--exclude", "jumper", "--all-targets", "--", "-D", "warnings"]},
+			#Cargo & {args: ["nextest", "run", "--workspace", "--exclude", "jumper"]},
+		]
+
 		security: {
 			type: "group"
 			// Owner: Web. GHSA-fc5q-39xc-vjpf: picomatch <= 4.0.7 (ReDoS in a crafted
@@ -172,12 +183,13 @@ schema.#Project & {
 			sh -n apps/web/public/install.sh deploy/personal-metal/package.sh
 			"""}
 
-		// The Stargate host scripts run as root on the gateway.
+		// The Stargate and Heliopolis host scripts run as root on their hosts.
 		"host-scripts": #Bash & {_script: """
 			shopt -s nullglob
 			for script in \\
 			  deploy/stargate/scripts/intar-deploy-stargate \\
 			  deploy/stargate/scripts/bootstrap-deploy-user \\
+			  deploy/heliopolis/scripts/intar-deploy-heliopolis \\
 			  tools/ci/*.sh \\
 			  tools/workflows/*/*.sh; do
 			  test -x "${script}"
@@ -196,12 +208,13 @@ schema.#Project & {
 		// CUE they come from.
 		whitespace: #Check & {
 			command: "bash"
-			inputs: [".github/workflows/scenario-publish*.yml", "deploy/stargate/scripts/*", "tools/ci/*.sh", "tools/workflows/*/*.sh"]
+			inputs: [".github/workflows/scenario-publish*.yml", "deploy/stargate/scripts/*", "deploy/heliopolis/scripts/*", "tools/ci/*.sh", "tools/workflows/*/*.sh"]
 			args: ["-euo", "pipefail", "-c", """
 				if git grep -nI --untracked -E '[[:blank:]]+$' -- \\
 				  '.github/workflows/scenario-publish.yml' \\
 				  '.github/workflows/scenario-publish-image.yml' \\
 				  'deploy/stargate/scripts/*' \\
+				  'deploy/heliopolis/scripts/*' \\
 				  'tools/ci/*.sh' \\
 				  'tools/workflows/*/*.sh'; then
 				  echo 'Trailing whitespace found in a hand-written workflow or a host script.' >&2

@@ -73,19 +73,15 @@ fn disk(error: std::io::Error) -> String {
     format!("A downloaded file could not be written to this computer: {error}")
 }
 
-/// The body of `path`, at most `max` bytes, which must hash to `hex`.
+/// The body `response` answers, at most `max` bytes, which must hash to `hex`.
 async fn fetch(
-    channel: &Subspace,
-    path: &str,
+    response: impl std::future::Future<Output = Result<reqwest::Response, subspace::Error>>,
     hex: &str,
     max: u64,
     progress: Option<&Progress<'_>>,
 ) -> Result<Vec<u8>, String> {
     let failed = |error: &dyn std::fmt::Display| format!("The download failed: {error}");
-    let mut response = channel
-        .registry(path)
-        .await
-        .map_err(|error| failed(&error))?;
+    let mut response = response.await.map_err(|error| failed(&error))?;
     let mut body = Vec::new();
     while let Some(part) = response.chunk().await.map_err(|error| failed(&error))? {
         body.extend_from_slice(&part);
@@ -144,10 +140,15 @@ fn unpack(packed: &[u8], raw: &str, chunk_size: u64) -> Result<Vec<u8>, String> 
 /// Makes sure everything `machine` boots from is in `cache`. `tell` hears
 /// how many bytes of the image have arrived, of how many; it hears nothing
 /// when the image is here already.
+///
+/// With `keep`, every manifest and blob fetched is also kept as it came, by
+/// digest, under the cache's `oci` store: a workshop host serves attendees
+/// from there (`abydos::host`), packed chunks and all.
 pub async fn pull(
     channel: &Subspace,
     cache: &Cache,
     machine: &LocalRunMachineV1,
+    keep: bool,
     tell: &dyn Fn(u64, u64),
 ) -> Result<(), String> {
     let digest = |text: &str| {
@@ -163,24 +164,61 @@ pub async fn pull(
         digest(&machine.spec)?,
         digest(&machine.kino)?,
     );
+    let kept = |digest: &OciDigest, bytes: &[u8]| -> Result<(), String> {
+        if keep {
+            publish(&at("oci", digest)?, bytes)
+        } else {
+            Ok(())
+        }
+    };
+    // Kept already when not asked to keep, or when the store holds it.
+    let held =
+        |digest: &OciDigest| -> Result<bool, String> { Ok(!keep || at("oci", digest)?.is_file()) };
+    // A manifest is kept before its blobs, so a keeping pull that stopped
+    // halfway leaves it behind: it is held only with every blob it names
+    // (its config too, when attendees fetch that).
+    let held_all = |digest: &OciDigest, config: bool| -> Result<bool, String> {
+        if !keep {
+            return Ok(true);
+        }
+        let Ok(manifest) = std::fs::read(at("oci", digest)?) else {
+            return Ok(false);
+        };
+        let Ok(manifest) = serde_json::from_slice::<OciManifestV1>(&manifest) else {
+            return Ok(false);
+        };
+        let mut blobs = manifest
+            .layers
+            .iter()
+            .map(|layer| &layer.digest)
+            .chain(config.then_some(&manifest.config.digest));
+        blobs.try_fold(true, |all, blob| Ok(all && held(blob)?))
+    };
 
     let spec_path = at("specs", &spec)?;
-    if !spec_path.is_file() {
+    if !spec_path.is_file() || !held(&spec)? {
         let bytes = fetch(
-            channel,
-            &blob("specs", &spec),
+            channel.registry(&blob("specs", &spec)),
             spec.hex(),
             MAX_MANIFEST_BYTES,
             None,
         )
         .await?;
         publish(&spec_path, &bytes)?;
+        kept(&spec, &bytes)?;
     }
 
     let kino_path = at("kino", &kino)?;
-    if !kino_path.is_file() {
+    if !kino_path.is_file() || !held_all(&kino, false)? {
         let path = format!("/v2/kino/manifests/{}", kino.as_str());
-        let manifest = fetch(channel, &path, kino.hex(), MAX_MANIFEST_BYTES, None).await?;
+        let manifest = fetch(
+            channel.registry(&path),
+            kino.hex(),
+            MAX_MANIFEST_BYTES,
+            None,
+        )
+        .await?;
+        kept(&kino, &manifest)?;
         let manifest: OciManifestV1 =
             serde_json::from_slice(&manifest).map_err(|_| unreadable("a guest program"))?;
         let [binary] = manifest.layers.as_slice() else {
@@ -190,21 +228,24 @@ pub async fn pull(
             return Err(unreadable("a guest program"));
         }
         let bytes = fetch(
-            channel,
-            &blob("kino", &binary.digest),
+            channel.registry(&blob("kino", &binary.digest)),
             binary.digest.hex(),
             MAX_KINO_BYTES,
             None,
         )
         .await?;
+        kept(&binary.digest, &bytes)?;
         publish(&kino_path, &bytes)?;
     }
 
-    if cache.image(image.as_str()).is_ok() {
+    if cache.image(image.as_str()).is_ok() && held_all(&image, true)? {
         return Ok(());
     }
-    pull_image(channel, &at("machines", &image)?, &image, tell).await
+    pull_image(channel, &at("machines", &image)?, &image, &kept, tell).await
 }
+
+/// Keeps a fetched blob as it came, by digest.
+type Keep<'a> = dyn Fn(&OciDigest, &[u8]) -> Result<(), String> + 'a;
 
 /// The machine image `image` into `dir`: `kernel`, `initrd` when it has one,
 /// and `root.raw`. The directory gets its name once all of it is there.
@@ -212,12 +253,22 @@ async fn pull_image(
     channel: &Subspace,
     dir: &Path,
     image: &OciDigest,
+    kept: &Keep<'_>,
     tell: &dyn Fn(u64, u64),
 ) -> Result<(), String> {
     let bad = || unreadable("a machine image");
-    let repository = format!("machines/{}", image.hex());
-    let path = format!("/v2/{repository}/manifests/{}", image.as_str());
-    let manifest = fetch(channel, &path, image.hex(), MAX_MANIFEST_BYTES, None).await?;
+    let get = |kind: &'static str, digest: &OciDigest| {
+        let digest = digest.as_str().to_owned();
+        async move { channel.machine(image.as_str(), kind, &digest).await }
+    };
+    let manifest = fetch(
+        get("manifests", image),
+        image.hex(),
+        MAX_MANIFEST_BYTES,
+        None,
+    )
+    .await?;
+    kept(image, &manifest)?;
     let manifest: OciManifestV1 = serde_json::from_slice(&manifest).map_err(|_| bad())?;
     if manifest.artifact_type != MACHINE_ARTIFACT_TYPE
         || manifest.config.media_type != MACHINE_CONFIG_MEDIA_TYPE
@@ -226,13 +277,13 @@ async fn pull_image(
         return Err(bad());
     }
     let config = fetch(
-        channel,
-        &blob(&repository, &manifest.config.digest),
+        get("blobs", &manifest.config.digest),
         manifest.config.digest.hex(),
         MAX_MANIFEST_BYTES,
         None,
     )
     .await?;
+    kept(&manifest.config.digest, &config)?;
     let config: MachineConfigV1 = serde_json::from_slice(&config).map_err(|_| bad())?;
     // intar hands this computer images for its own processor; one for another
     // would not boot, so it is refused before anything large is fetched.
@@ -321,13 +372,13 @@ async fn pull_image(
     std::fs::create_dir_all(&part).map_err(disk)?;
     for (name, layer) in &boot_layers {
         let bytes = fetch(
-            channel,
-            &blob(&repository, &layer.digest),
+            get("blobs", &layer.digest),
             layer.digest.hex(),
             MAX_BOOT_LAYER_BYTES,
             Some(&progress),
         )
         .await?;
+        kept(&layer.digest, &bytes)?;
         std::fs::write(part.join(name), bytes).map_err(disk)?;
     }
 
@@ -347,20 +398,20 @@ async fn pull_image(
         .map_err(disk)?;
     // Chunks the config leaves out are holes of zeroes.
     root.set_len(size).map_err(disk)?;
-    let (repository, manifest, first, progress) = (&repository, &manifest, &first, &progress);
+    let (get, manifest, first, progress, kept) = (&get, &manifest, &first, &progress, kept);
     let mut chunks = futures_util::stream::iter(config.disk.chunks.iter().map(
         |(index, layer, raw)| async move {
             let (fetched_for, _) = first[layer];
             let bytes = if fetched_for == *index {
                 let descriptor = &manifest.layers[*layer as usize];
                 let packed = fetch(
-                    channel,
-                    &blob(repository, &descriptor.digest),
+                    get("blobs", &descriptor.digest),
                     descriptor.digest.hex(),
                     MAX_CHUNK_BLOB_BYTES,
                     Some(progress),
                 )
                 .await?;
+                kept(&descriptor.digest, &packed)?;
                 Some(unpack(&packed, raw.as_str(), chunk_size)?)
             } else {
                 None
@@ -558,7 +609,7 @@ mod tests {
         let cache = Cache::new(home.path());
         let told = Mutex::new(Vec::new());
         let tell = |done, of| told.lock().expect("told").push((done, of));
-        pull(&channel, &cache, &machine(&image), &tell)
+        pull(&channel, &cache, &machine(&image), false, &tell)
             .await
             .expect("pull");
 
@@ -580,11 +631,33 @@ mod tests {
 
         // Here already: nothing is fetched, so nothing is told.
         let quiet = |_, _| panic!("a cached image tells no progress");
-        pull(&channel, &cache, &machine(&image), &quiet)
+        pull(&channel, &cache, &machine(&image), false, &quiet)
             .await
             .expect("cached");
 
         assert_eq!(files.talos_lab_ip, None);
+
+        // A workshop host keeps every manifest and blob as it came, by
+        // digest, packed chunks too: even for an image it already had.
+        let none = |_, _| {};
+        pull(&channel, &cache, &machine(&image), true, &none)
+            .await
+            .expect("kept");
+        let store = home.path().join("oci");
+        let spec = machine(&image).spec;
+        let kept = [image.hex(), kino.hex(), spec.trim_start_matches("sha256:")]
+            .into_iter()
+            .chain(layers.iter().map(|layer| layer.digest.hex()));
+        for hex in kept {
+            assert!(store.join(hex).is_file(), "{hex} was not kept");
+        }
+        // A keeping pull that stopped after the manifest is finished on the next.
+        let lost = store.join(layers[0].digest.hex());
+        std::fs::remove_file(&lost).expect("lose a blob");
+        pull(&channel, &cache, &machine(&image), true, &none)
+            .await
+            .expect("kept again");
+        assert!(lost.is_file(), "the lost blob was not kept again");
 
         // A Talos node's image keeps its lab address beside it.
         let mut node = disk(vec![(0, 1, raw_hex(&a))]);
@@ -593,7 +666,7 @@ mod tests {
             lab_ip: "172.31.0.3".into(),
         });
         let node = image_of(&node);
-        pull(&channel, &cache, &machine(&node), &|_, _| {})
+        pull(&channel, &cache, &machine(&node), false, &|_, _| {})
             .await
             .expect("node");
         assert_eq!(
@@ -604,7 +677,7 @@ mod tests {
         // An image for another processor is refused.
         let foreign = image_of(&disk_for(other, vec![(0, 1, raw_hex(&a))]));
         let none = |_, _| {};
-        let refused = pull(&channel, &cache, &machine(&foreign), &none)
+        let refused = pull(&channel, &cache, &machine(&foreign), false, &none)
             .await
             .expect_err("another processor");
         assert!(refused.contains("another kind of processor"), "{refused}");
@@ -630,7 +703,7 @@ mod tests {
             }
             let none = |_, _| {};
             assert!(
-                pull(&channel, &cache, &machine(&image), &none)
+                pull(&channel, &cache, &machine(&image), false, &none)
                     .await
                     .is_err()
             );

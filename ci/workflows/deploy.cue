@@ -64,8 +64,10 @@ import (
 			if:        "needs.resolve.outputs.web_artifact != ''"
 			"runs-on": gha.runners.smol
 			permissions: {
-				actions:  "read"
-				contents: "read"
+				actions: "read"
+				// The pinned releases' attestations.
+				attestations: "read"
+				contents:     "read"
 			}
 			env: {
 				CLOUDFLARE_ACCOUNT_ID: "${{ secrets.CLOUDFLARE_ACCOUNT_ID }}"
@@ -110,8 +112,9 @@ import (
 				"working-directory": "."
 				#StepTask & {#task: "website-pin-production-config"}
 			}, {
-				name: "Inject the Kino pin"
-				#StepTask & {#task: "website-pin-kino"}
+				name: "Pin the published releases"
+				env: GH_TOKEN: "${{ github.token }}"
+				#StepTask & {#task: "website-pin-releases"}
 			}, {
 				name: "Plan production D1 migrations"
 				id:   "migrations"
@@ -145,6 +148,9 @@ import (
 					// maintenance version a failed deploy left serving, from the D1
 					// admission row. A no-op when no collector version is deployed yet.
 					CONTROL_PLANE_MAINTENANCE_BYPASS_SECRET: "${{ secrets.CONTROL_PLANE_MAINTENANCE_BYPASS_SECRET }}"
+					// Without a pending migration the collector keeps running when
+					// it keeps its mode (keep in registry-cleanup-gate.sh).
+					MIGRATIONS_PENDING: "${{ steps.migrations.outputs.pending }}"
 				}
 				#StepTask & {#task: "website-hold-registry-collector"}
 			}, {

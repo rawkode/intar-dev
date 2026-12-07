@@ -131,6 +131,8 @@ export const scenarioRuns = sqliteTable(
       table.scenarioId,
       table.createdAt,
     ),
+    // The kept revisions ask, per revision, for the runs started from it.
+    index("scenario_runs_scenario_rev_idx").on(table.scenarioId, table.scenarioRev),
     index("scenario_runs_host_idx").on(table.hostId, table.createdAt),
     index("scenario_runs_organization_idx").on(
       table.organizationId,
@@ -281,5 +283,37 @@ export const scenarioRunSessionTranscripts = sqliteTable(
       table.vmId,
       table.sessionIndex,
     ),
+  ],
+);
+
+/**
+ * What a workshop host (an organization admin) may pull for a workshop it
+ * prepares in the desktop app: one row per machine of a lecture, written
+ * when the app fetches the workshop's bundle. Pulls read it beside the
+ * learner's own active local runs (`readLocalRunGrant`), only while the row
+ * lasts and the user is still an admin of the organization.
+ */
+export const workshopGrants = sqliteTable(
+  "workshop_grants",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** The catalog the lecture was picked from: null for the public one. */
+    organizationId: text("organization_id").references(() => organization.id, { onDelete: "cascade" }),
+    /** The course prepared and the lab's scenario: a pull holds only while both are still served. */
+    courseId: text("course_id").notNull(),
+    scenarioId: text("scenario_id").notNull(),
+    imageDigest: text("image_digest").notNull(),
+    specDigest: text("spec_digest").notNull(),
+    kinoDigest: text("kino_digest").notNull(),
+    expiresAt: integer("expires_at").notNull(),
+    createdAt: integer("created_at").default(nowMsDefault).notNull(),
+  },
+  (table) => [
+    index("workshop_grants_user_expiry_idx").on(table.userId, table.expiresAt),
+    // The registry sweep and the cleanup of expired grants read by expiry.
+    index("workshop_grants_expiry_idx").on(table.expiresAt),
   ],
 );

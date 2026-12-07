@@ -44,7 +44,32 @@ impl RunKey {
             private: Arc::new(private),
         })
     }
+
+    /// The private key in OpenSSH form, to keep on disk.
+    pub fn to_openssh(&self) -> Result<String, String> {
+        self.private
+            .to_openssh(russh::keys::ssh_key::LineEnding::LF)
+            .map(|text| text.to_string())
+            .map_err(|error| error.to_string())
+    }
+
+    /// A key kept with [`RunKey::to_openssh`].
+    pub fn from_openssh(text: &str) -> Result<Self, String> {
+        let private = PrivateKey::from_openssh(text).map_err(|error| error.to_string())?;
+        Ok(Self {
+            public_openssh: private
+                .public_key()
+                .to_openssh()
+                .map_err(|error| error.to_string())?,
+            private: Arc::new(private),
+        })
+    }
 }
+
+/// A byte stream SSH runs over instead of the port: a workshop host's relay
+/// to an attendee's machine (`abydos::relay`).
+pub trait Stream: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static {}
+impl<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static> Stream for T {}
 
 /// Where a machine's SSH is and how to know it is that machine.
 pub struct Target {
@@ -53,6 +78,8 @@ pub struct Target {
     pub key: Arc<PrivateKey>,
     /// The guest's host keys as its Kino reported them, in OpenSSH form.
     pub host_keys: Vec<String>,
+    /// Taken instead of the port when there is one.
+    pub via: Option<Box<dyn Stream>>,
 }
 
 impl Target {
@@ -61,6 +88,15 @@ impl Target {
             port,
             key: key.private.clone(),
             host_keys,
+            via: None,
+        }
+    }
+
+    /// The machine behind `stream`, logged in to with `key`.
+    pub fn over(stream: impl Stream, key: &RunKey, host_keys: Vec<String>) -> Self {
+        Self {
+            via: Some(Box::new(stream)),
+            ..Self::new(0, key, host_keys)
         }
     }
 }
@@ -183,7 +219,7 @@ pub fn open(machine: &str, target: Target, size: Size) -> (Terminal, UnboundedRe
             parser.advance(&mut *grid.lock(), bytes);
             let _ = changed.send(());
         };
-        let ended = session(&target, size, from_window, &mut show).await;
+        let ended = session(target, size, from_window, &mut show).await;
         let note = match ended {
             Ok(()) => "The session ended.".to_owned(),
             Err(reason) => reason,
@@ -286,7 +322,7 @@ impl client::Handler for KnownGuest {
 
 /// Runs the session until either side ends it. `show` takes the guest's output.
 async fn session(
-    target: &Target,
+    mut target: Target,
     size: Size,
     mut from_window: UnboundedReceiver<ToGuest>,
     show: &mut impl FnMut(&[u8]),
@@ -300,13 +336,13 @@ async fn session(
     if known.is_empty() {
         return Err("The machine has not said which SSH key is its own.".to_owned());
     }
-    let mut connection = client::connect(
-        Arc::new(client::Config::default()),
-        ("127.0.0.1", target.port),
-        KnownGuest(known),
-    )
-    .await
-    .map_err(|error| format!("The terminal could not connect to the machine: {error}"))?;
+    let config = Arc::new(client::Config::default());
+    let connected = match target.via.take() {
+        Some(stream) => client::connect_stream(config, stream, KnownGuest(known)).await,
+        None => client::connect(config, ("127.0.0.1", target.port), KnownGuest(known)).await,
+    };
+    let mut connection = connected
+        .map_err(|error| format!("The terminal could not connect to the machine: {error}"))?;
     let login = connection
         .authenticate_publickey(
             GUEST_USERNAME,
@@ -463,6 +499,7 @@ mod tests {
             port: port.parse().expect("port"),
             key: Arc::new(PrivateKey::from_openssh(private).expect("private key")),
             host_keys: vec![std::fs::read_to_string(host).expect("host key")],
+            via: None,
         };
         let size = Size {
             columns: 100,

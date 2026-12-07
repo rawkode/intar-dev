@@ -3,11 +3,15 @@
 
 use subspace::contract::{
     CatalogCourseV1, CatalogLectureV1, LocalLectureAnswerV1, LocalRunLearningV1, LocalRunRecapV1,
-    LocalRunSummaryV1, LocalRunV1,
+    LocalRunSummaryV1, LocalRunV1, WorkshopPickV1,
 };
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::terminal::Terminal;
+pub use crate::workshop::{RosterRow, SavedWorkshop};
+
+/// The most lectures one workshop holds; intar takes no more.
+pub const WORKSHOP_MAX_LECTURES: usize = 50;
 
 /// What the UI asks of the engine.
 #[derive(Debug, PartialEq, Eq)]
@@ -36,6 +40,54 @@ pub enum Command {
     /// A call about runs that are over, as the website's runs page and recap
     /// show them; it never touches the machine either.
     History(History),
+    /// Hosting or joining a workshop on the local network.
+    Workshop(WorkshopCall),
+    /// What the app keeps on disk, as Settings shows it.
+    Storage(StorageCall),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum StorageCall {
+    Measure,
+    /// The unpacked lab images; refused while a machine runs.
+    DeleteLabs,
+    /// Every prepared workshop and the images it serves; refused while hosting.
+    DeleteWorkshops,
+}
+
+/// Workshop mode (#584).
+#[derive(Debug, PartialEq, Eq)]
+pub enum WorkshopCall {
+    /// Prepare the picked lectures as a workshop titled `title`, keep it,
+    /// and serve it.
+    Prepare {
+        title: String,
+        picks: Vec<WorkshopPickV1>,
+    },
+    /// Serve a kept workshop, by its id: no network needed.
+    Host {
+        id: String,
+    },
+    /// Delete a kept workshop, by its id.
+    Forget {
+        id: String,
+    },
+    StopHosting,
+    /// Open a shell in an attendee's lab, by the attendee's id.
+    Shell {
+        attendee: String,
+    },
+    /// Send an attendee away, by their id.
+    Remove {
+        attendee: String,
+    },
+    /// Join with the six-word code, at `address` or wherever a host answers.
+    Join {
+        code: String,
+        name: String,
+        address: Option<String>,
+    },
+    Leave,
 }
 
 /// The learner's runs, an ended run's recap and its replay.
@@ -116,6 +168,43 @@ pub enum Event {
     /// The new app is in place and starting: this one quits.
     Restart,
     Failed(String),
+    /// The host's preparation failed: it is no longer under way.
+    PreparingFailed(String),
+    /// The host's preparation: `done` of `total` bytes of the image on its way.
+    WorkshopPreparing {
+        done: u64,
+        total: u64,
+    },
+    /// The workshop is served: the code to share, and where.
+    Hosting {
+        course: String,
+        code: String,
+        address: String,
+    },
+    /// Who joined the hosted workshop, and how far they are.
+    Roster(Vec<RosterRow>),
+    /// The workshops kept on this computer.
+    Saved(Vec<SavedWorkshop>),
+    HostingStopped,
+    /// This app attends the workshop at `host`; what follows is the host's.
+    Joined {
+        host: String,
+    },
+    /// Back to the app's own sign-in, with why when the host ended it.
+    LeftWorkshop(Option<String>),
+    /// The host's shell into an attendee's lab, by the attendee's id.
+    Shell {
+        attendee: String,
+        terminal: Terminal,
+        changes: UnboundedReceiver<()>,
+    },
+    /// How many of the host's shells are open in this attendee's lab.
+    HostShells(usize),
+    /// What the app keeps on disk, and why a delete was refused.
+    Storage {
+        usage: crate::storage::Usage,
+        refused: Option<String>,
+    },
 }
 
 /// The run's machine on this computer, from its start to what its lab reports.
@@ -185,6 +274,10 @@ pub enum Screen {
     History,
     /// An ended run's recap, by its id.
     Recap(String),
+    /// Picking lectures to host or a kept workshop, preparing it, and its roster.
+    Host,
+    /// Entering a workshop's code.
+    Join,
 }
 
 #[derive(Debug, Default)]
@@ -218,6 +311,36 @@ pub struct State {
     pub replay: Option<String>,
     /// The screen a run was opened from, to return to when the server refuses.
     opened_from: Option<Screen>,
+    /// The workshop this app hosts, once it is served.
+    pub hosting: Option<HostingView>,
+    /// The host's preparation, while it downloads: done and total bytes.
+    pub preparing: Option<(u64, u64)>,
+    pub roster: Vec<RosterRow>,
+    /// The lectures picked for the next workshop, in order.
+    pub picks: Vec<WorkshopPickV1>,
+    /// The workshops kept on this computer.
+    pub saved: Vec<SavedWorkshop>,
+    /// The host this app attends a workshop at.
+    pub attending: Option<String>,
+    /// The host's shells open in this app's lab.
+    pub host_shells: usize,
+    /// The app's own sign-in is in use.
+    pub signed_in: bool,
+    /// An update check is under way.
+    pub checking_update: bool,
+    /// An update check answered since launch.
+    pub update_checked: bool,
+    /// What the app keeps on disk, once measured.
+    pub storage: Option<crate::storage::Usage>,
+    /// Why the last delete in Settings was refused.
+    pub storage_refused: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HostingView {
+    pub course: String,
+    pub code: String,
+    pub address: String,
 }
 
 /// The runs page's groups, as the website's runs page has them.
@@ -278,6 +401,12 @@ pub fn group_runs(runs: &[LocalRunSummaryV1]) -> RunGroups<'_> {
 }
 
 impl State {
+    /// Asks intar for a newer app; Settings says it is asking.
+    pub fn check_update(&mut self) -> Command {
+        self.checking_update = true;
+        Command::CheckUpdate
+    }
+
     /// Applies an event; the command to send next, if any.
     pub fn apply(&mut self, event: Event) -> Option<Command> {
         if !matches!(
@@ -289,22 +418,37 @@ impl State {
                 | Event::Update(_)
                 | Event::UpdateFailed(_)
                 | Event::Restart
-        ) {
+                | Event::WorkshopPreparing { .. }
+                | Event::PreparingFailed(_)
+                | Event::Roster(_)
+                | Event::Shell { .. }
+                | Event::HostShells(_)
+                | Event::Storage { .. }
+        ) && self.screen != Screen::Loading
+        {
+            // What is said while the catalog loads, as why a workshop was
+            // left, stays until the learner moves on.
             self.error = None;
         }
         match event {
             Event::SignInStarted(url) => self.screen = Screen::SigningIn(url),
             Event::SignedIn => {
+                self.signed_in = true;
                 self.screen = Screen::Loading;
                 return Some(Command::LoadCatalog);
             }
             Event::SignedOut => {
+                self.signed_in = false;
                 self.machine = None;
                 self.stage = 0;
                 self.catalog.clear();
                 // The next account's runs are not this one's.
                 self.history = None;
                 self.recap = None;
+                // The engine stopped serving with the sign-in.
+                self.hosting = None;
+                self.preparing = None;
+                self.roster.clear();
                 self.screen = Screen::SignedOut;
             }
             Event::Catalog(courses) => {
@@ -370,6 +514,12 @@ impl State {
             Event::Update(version) => {
                 self.update = version;
                 self.updating = false;
+                self.checking_update = false;
+                self.update_checked = true;
+            }
+            Event::Storage { usage, refused } => {
+                self.storage = Some(usage);
+                self.storage_refused = refused;
             }
             // The screen stays where it is: an update is beside the point of it.
             Event::UpdateFailed(message) => {
@@ -378,6 +528,54 @@ impl State {
             }
             // The window quits; nothing of its state matters any more.
             Event::Restart => {}
+            Event::WorkshopPreparing { done, total } => self.preparing = Some((done, total)),
+            Event::PreparingFailed(message) => {
+                self.preparing = None;
+                self.error = Some(message);
+            }
+            Event::Hosting {
+                course,
+                code,
+                address,
+            } => {
+                self.preparing = None;
+                self.picks.clear();
+                self.hosting = Some(HostingView {
+                    course,
+                    code,
+                    address,
+                });
+                self.screen = Screen::Host;
+            }
+            Event::Roster(rows) => self.roster = rows,
+            Event::Saved(saved) => self.saved = saved,
+            // The window keeps the shell's view.
+            Event::Shell { .. } => {}
+            Event::HostShells(open) => self.host_shells = open,
+            Event::HostingStopped => {
+                self.hosting = None;
+                self.preparing = None;
+                // The screen stays: it now offers another workshop to host.
+                self.roster.clear();
+            }
+            Event::Joined { host } => {
+                self.attending = Some(host);
+                self.catalog.clear();
+                self.history = None;
+                self.screen = Screen::Loading;
+                return Some(Command::LoadCatalog);
+            }
+            Event::LeftWorkshop(reason) => {
+                self.attending = None;
+                self.host_shells = 0;
+                self.machine = None;
+                self.stage = 0;
+                self.catalog.clear();
+                self.error = reason;
+                // The app's own sign-in, if there is one, comes back.
+                self.screen = Screen::Loading;
+                return Some(Command::LoadCatalog);
+            }
             Event::Machine(status) => {
                 self.stage = match status {
                     MachineStatus::Starting => 0,
@@ -389,8 +587,13 @@ impl State {
                 self.machine = Some(status);
             }
             Event::Failed(message) => {
+                // A preparation still runs: other calls fail beside it, and
+                // its own failure is `PreparingFailed`.
                 self.error = Some(message);
                 self.screen = match std::mem::take(&mut self.screen) {
+                    // A workshop's first load that fails keeps the attendee in it:
+                    // signing in there would not be the app's own sign-in.
+                    Screen::Loading if self.attending.is_some() => Screen::Catalog,
                     // A failed sign-in or first load has nothing to show: start over.
                     Screen::Starting | Screen::SigningIn(_) | Screen::Loading => Screen::SignedOut,
                     // A refused start or read returns to where it came from.
@@ -472,7 +675,77 @@ impl State {
         Some(command)
     }
 
-    /// Shows the learner's runs; the command reloads them.
+    /// Opens the workshop screen: the hosted workshop, the preparation under
+    /// way, or the lectures to pick and the workshops kept.
+    pub fn open_workshops(&mut self) {
+        self.error = None;
+        self.screen = Screen::Host;
+    }
+
+    /// The pick of the catalog's lecture `lecture` of course `course`, when
+    /// that course may be hosted and the lecture is not waiting for images.
+    fn pick(&self, course: usize, lecture: usize) -> Option<WorkshopPickV1> {
+        let course = self.catalog.get(course).filter(|course| course.hostable)?;
+        let lecture = course
+            .lectures
+            .get(lecture)
+            .filter(|lecture| lecture.state != "waiting_for_scenario")?;
+        Some(WorkshopPickV1 {
+            organization_id: course.organization_id.clone(),
+            course_id: course.course_id.clone(),
+            lecture_id: lecture.lecture_id.clone(),
+        })
+    }
+
+    pub fn picked(&self, course: usize, lecture: usize) -> bool {
+        self.pick(course, lecture)
+            .is_some_and(|pick| self.picks.contains(&pick))
+    }
+
+    /// Picks the lecture for the next workshop, or unpicks it.
+    pub fn toggle_pick(&mut self, course: usize, lecture: usize) {
+        let Some(pick) = self.pick(course, lecture) else {
+            return;
+        };
+        match self.picks.iter().position(|picked| *picked == pick) {
+            Some(at) => {
+                self.picks.remove(at);
+            }
+            None if self.picks.len() < WORKSHOP_MAX_LECTURES => self.picks.push(pick),
+            None => {}
+        }
+    }
+
+    fn busy_hosting(&self) -> bool {
+        self.hosting.is_some() || self.preparing.is_some() || self.attending.is_some()
+    }
+
+    /// Prepares the picked lectures as a workshop and serves it; none while
+    /// one is served or under way.
+    pub fn prepare_workshop(&mut self, title: &str) -> Option<Command> {
+        if self.busy_hosting() || self.picks.is_empty() {
+            return None;
+        }
+        self.error = None;
+        self.preparing = Some((0, 0));
+        self.screen = Screen::Host;
+        Some(Command::Workshop(WorkshopCall::Prepare {
+            title: title.trim().to_owned(),
+            picks: self.picks.clone(),
+        }))
+    }
+
+    /// Serves a kept workshop again; none while one is served or under way.
+    pub fn host_saved(&mut self, id: &str) -> Option<Command> {
+        if self.busy_hosting() {
+            return None;
+        }
+        self.error = None;
+        self.preparing = Some((0, 0));
+        self.screen = Screen::Host;
+        Some(Command::Workshop(WorkshopCall::Host { id: id.to_owned() }))
+    }
+
     pub fn open_history(&mut self) -> Command {
         self.error = None;
         self.screen = Screen::History;
@@ -534,6 +807,7 @@ mod tests {
             body_markdown: String::new(),
             sequential: false,
             lectures,
+            hostable: true,
         }
     }
 
@@ -554,6 +828,7 @@ mod tests {
 
     fn run(active: bool) -> LocalRunV1 {
         LocalRunV1 {
+            extra_authorized_keys: Vec::new(),
             run_id: "run-1".into(),
             scenario_id: "intar/web".into(),
             state: "provisioning".into(),
@@ -952,5 +1227,130 @@ mod tests {
         );
         state.apply(Event::Failed("gone".into()));
         assert_eq!(state.screen, Screen::History);
+    }
+
+    #[test]
+    fn a_host_picks_prepares_serves_and_stops() {
+        let mut waiting = lecture(Some("acme/db"), None);
+        waiting.lecture_id = "db".into();
+        waiting.state = "waiting_for_scenario".into();
+        let mut state = State {
+            catalog: vec![course(vec![lecture(Some("acme/web"), None), waiting])],
+            screen: Screen::Catalog,
+            ..State::default()
+        };
+        state.open_workshops();
+        assert_eq!(state.screen, Screen::Host);
+        // Nothing picked, nothing to prepare; a lecture waiting for its
+        // images cannot be picked.
+        assert_eq!(state.prepare_workshop("Friday"), None);
+        state.toggle_pick(0, 1);
+        assert!(!state.picked(0, 1));
+        state.toggle_pick(0, 0);
+        assert!(state.picked(0, 0));
+        let pick = WorkshopPickV1 {
+            organization_id: Some("org-1".into()),
+            course_id: "c".into(),
+            lecture_id: "l".into(),
+        };
+        assert_eq!(
+            state.prepare_workshop(" Friday "),
+            Some(Command::Workshop(WorkshopCall::Prepare {
+                title: "Friday".into(),
+                picks: vec![pick],
+            }))
+        );
+        assert_eq!(state.preparing, Some((0, 0)));
+        // Progress keeps no error away; a failed preparation ends it.
+        state.apply(Event::WorkshopPreparing { done: 5, total: 10 });
+        // Another call that fails meanwhile leaves the preparation running,
+        // so it cannot be started twice.
+        state.apply(Event::Failed("offline".into()));
+        assert_eq!(state.preparing, Some((5, 10)));
+        assert_eq!(state.prepare_workshop("Friday"), None);
+        assert_eq!(state.host_saved("w1"), None);
+        state.apply(Event::PreparingFailed("refused".into()));
+        assert_eq!(
+            (state.preparing, state.error.as_deref()),
+            (None, Some("refused"))
+        );
+        assert!(state.prepare_workshop("Friday").is_some());
+        state.apply(Event::Hosting {
+            course: "Friday".into(),
+            code: "a b c d e f".into(),
+            address: "10.0.0.2:4000".into(),
+        });
+        assert_eq!((state.preparing, state.picks.len()), (None, 0));
+        assert_eq!(
+            state.hosting.as_ref().map(|hosting| hosting.code.as_str()),
+            Some("a b c d e f")
+        );
+        // A kept workshop is listed, and not hosted beside the one served.
+        let saved = SavedWorkshop {
+            id: "w1".into(),
+            title: "Friday".into(),
+            lectures: 1,
+        };
+        state.apply(Event::Saved(vec![saved.clone()]));
+        assert_eq!(state.saved, [saved]);
+        assert_eq!(state.host_saved("w1"), None);
+        // Signing out stops serving: the next account sees none of it.
+        let mut signed_out = State {
+            hosting: state.hosting.clone(),
+            ..State::default()
+        };
+        signed_out.apply(Event::SignedOut);
+        assert_eq!(signed_out.hosting, None);
+        // Stopped, the screen offers the next one: a kept one, even signed out.
+        state.apply(Event::HostingStopped);
+        assert_eq!(
+            (state.hosting.clone(), state.screen.clone()),
+            (None, Screen::Host)
+        );
+        let mut offline = State {
+            screen: Screen::SignedOut,
+            ..State::default()
+        };
+        assert_eq!(
+            offline.host_saved("w1"),
+            Some(Command::Workshop(WorkshopCall::Host { id: "w1".into() }))
+        );
+        assert_eq!(offline.screen, Screen::Host);
+        // A course the learner may not host offers nothing to pick.
+        state.catalog[0].hostable = false;
+        state.toggle_pick(0, 0);
+        assert!(state.picks.is_empty());
+    }
+
+    #[test]
+    fn an_attendee_joins_and_is_sent_home() {
+        let mut state = State {
+            catalog: vec![course(vec![])],
+            screen: Screen::Join,
+            ..State::default()
+        };
+        assert_eq!(
+            state.apply(Event::Joined {
+                host: "10.0.0.2:4000".into()
+            }),
+            Some(Command::LoadCatalog)
+        );
+        assert_eq!(
+            (state.attending.as_deref(), state.catalog.len()),
+            (Some("10.0.0.2:4000"), 0)
+        );
+        // A first load the host fails stays in the workshop, not at Sign in.
+        state.apply(Event::Failed("busy".into()));
+        assert_eq!(state.screen, Screen::Catalog);
+        assert_eq!(
+            state.apply(Event::LeftWorkshop(Some("ended".into()))),
+            Some(Command::LoadCatalog)
+        );
+        // Why the workshop ended outlasts the catalog that loads after it.
+        state.apply(Event::Catalog(vec![]));
+        assert_eq!(
+            (state.attending.clone(), state.error.as_deref()),
+            (None, Some("ended"))
+        );
     }
 }

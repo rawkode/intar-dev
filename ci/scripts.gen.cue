@@ -7,7 +7,6 @@ scripts: {
 	"ci-release-plan":                           {file: "//tools/workflows/ci/release-plan.sh"}
 	"deploy-find-builds":                        {file: "//tools/workflows/deploy/find-builds.sh"}
 	"deploy-verify-revision":                    {file: "//tools/workflows/deploy/verify-revision.sh"}
-	"image-ops-kino-promote":                    {file: "//tools/workflows/image-ops/kino-promote.sh"}
 	"image-ops-plan-cleanup":                    {file: "//tools/workflows/image-ops/plan-cleanup.sh"}
 	"image-ops-read-cleanup-state":              {file: "//tools/workflows/image-ops/read-cleanup-state.sh"}
 	"image-ops-resolve-stalled-sweep":           {file: "//tools/workflows/image-ops/resolve-stalled-sweep.sh"}
@@ -27,16 +26,16 @@ scripts: {
 	"qemu-pin-pr":                               {file: "//tools/workflows/qemu/pin-pr.sh"}
 	"qemu-publish":                              {file: "//tools/workflows/qemu/publish.sh"}
 	"qemu-smoke":                                {file: "//tools/workflows/qemu/smoke.sh"}
+	"release-apply-version":                     {file: "//tools/workflows/release/apply-release-version.sh"}
 	"release-build-jumper-macos":                {file: "//tools/workflows/release/build-jumper-macos.sh"}
 	"release-build-release-artifacts":           {file: "//tools/workflows/release/build-release-artifacts.sh"}
 	"release-check-release-payload":             {file: "//tools/workflows/release/check-release-payload.sh"}
+	"release-kino-promote":                      {file: "//tools/workflows/release/kino-promote.sh"}
 	"release-plan":                              {file: "//tools/workflows/release/plan-release.sh"}
 	"release-preflight-jailed-release-runner":   {file: "//tools/workflows/release/preflight-jailed-release-runner.sh"}
 	"release-privileged-agent-package-smoke":    {file: "//tools/workflows/release/privileged-agent-package-smoke.sh"}
 	"release-publish-tagged-github-release":     {file: "//tools/workflows/release/publish-tagged-github-release.sh"}
 	"release-smoke-test-image-cli-package":      {file: "//tools/workflows/release/smoke-test-image-cli-package.sh"}
-	"release-update-pr":                         {file: "//tools/workflows/release/update-release-pr.sh"}
-	"release-web-pins":                          {file: "//tools/workflows/release/web-pins.sh"}
 	"website-apply-d1-migrations":               {file: "//tools/workflows/website/apply-d1-migrations.sh"}
 	"website-apply-d1-seeds":                    {file: "//tools/workflows/website/apply-d1-seeds.sh"}
 	"website-capture-pre-migration-d1-evidence": {file: "//tools/workflows/website/capture-pre-migration-d1-evidence.sh"}
@@ -45,8 +44,8 @@ scripts: {
 	"website-drain-maintenance":                 {file: "//tools/workflows/website/drain-maintenance.sh"}
 	"website-enable-maintenance":                {file: "//tools/workflows/website/enable-maintenance.sh"}
 	"website-hold-registry-collector":           {file: "//tools/workflows/website/hold-registry-collector.sh"}
-	"website-pin-kino":                          {file: "//tools/workflows/website/pin-kino.sh"}
 	"website-pin-production-config":             {file: "//tools/workflows/website/pin-production-config.sh"}
+	"website-pin-releases":                      {file: "//tools/workflows/website/pin-releases.sh"}
 	"website-plan-d1-migrations":                {file: "//tools/workflows/website/plan-d1-migrations.sh"}
 	"website-release-registry-collector":        {file: "//tools/workflows/website/release-registry-collector.sh"}
 	"website-summarize-deploy":                  {file: "//tools/workflows/website/summarize-deploy.sh"}
