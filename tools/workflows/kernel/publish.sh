@@ -4,6 +4,8 @@
 # published once: its tag cannot be moved or deleted (the release-tags
 # ruleset), and a set that is already published must hold these exact bytes.
 set -euo pipefail
+# shellcheck source=../lib/github-only.sh
+. "$(dirname "$0")/../lib/github-only.sh"
 [[ "${TAG}" =~ ^kernel/v[0-9a-f]{12}$ ]]
 mapfile -t assets < <(find dist -mindepth 1 -maxdepth 1 -type f -printf '%f\n' | LC_ALL=C sort)
 test "${#assets[@]}" -eq 3

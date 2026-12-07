@@ -5,6 +5,8 @@
 # into the source, and that change, with the bumped pins, becomes the pull
 # request updates/kernel.
 set -euo pipefail
+# shellcheck source=../lib/github-only.sh
+. "$(dirname "$0")/../lib/github-only.sh"
 here="$(cd "$(dirname "$0")" && pwd)"
 [[ "${TAG}" =~ ^kernel/v[0-9a-f]{12}$ ]]
 sums="${RUNNER_TEMP}/kernel-pin"

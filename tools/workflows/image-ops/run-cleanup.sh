@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # image-ops workflow, cleanup job, "Run the delete campaign" step.
 set -euo pipefail
+# shellcheck source=../lib/github-only.sh
+. "$(dirname "$0")/../lib/github-only.sh"
 evidence_dir="${RUNNER_TEMP}/intar-image-registry-cleanup"
 # A run needs an idle collector and no unresolved sweep: no running GC
 # row, no open upload session, and no unresolved writer. That is the

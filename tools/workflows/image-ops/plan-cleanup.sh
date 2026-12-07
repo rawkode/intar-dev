@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # image-ops workflow, cleanup job, "List the candidate set" step.
 set -euo pipefail
+# shellcheck source=../lib/github-only.sh
+. "$(dirname "$0")/../lib/github-only.sh"
 evidence_dir="${RUNNER_TEMP}/intar-image-registry-cleanup"
 # A plan runs only while the collector is idle, so the listing can not
 # race a sweep that is already in flight.

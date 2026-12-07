@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # release.yml, job build, step "Run privileged agent package smoke".
 set -euo pipefail
+# shellcheck source=../lib/github-only.sh
+. "$(dirname "$0")/../lib/github-only.sh"
 package_root="$(mktemp -d)"
 tar -xzf "dist/intar-agent_${VERSION}_linux_amd64.tar.gz" -C "${package_root}"
 # Use the installer's minimum-version validation and install path.

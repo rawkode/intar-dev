@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # release.yml, job build, step "Build release artifacts".
 set -euo pipefail
+# shellcheck source=../lib/github-only.sh
+. "$(dirname "$0")/../lib/github-only.sh"
 dist_dir="${PWD}/dist"
 mkdir -p "${dist_dir}"
 # Values are supplied by the step's reviewed env contract.

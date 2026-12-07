@@ -6,6 +6,8 @@
 # matrix, which is how a failed run resumes. The matrix says whether CI passed
 # on the tag's commit on main: build runs the workspace gate only when not.
 set -euo pipefail
+# shellcheck source=../lib/github-only.sh
+. "$(dirname "$0")/../lib/github-only.sh"
 products=tools/workflows/release/products.json
 git config user.name "github-actions[bot]"
 git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

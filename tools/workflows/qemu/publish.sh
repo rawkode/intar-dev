@@ -5,6 +5,8 @@
 # release-tags ruleset). A second build of the same set is not expected to
 # give the same bytes, so a published set is never replaced.
 set -euo pipefail
+# shellcheck source=../lib/github-only.sh
+. "$(dirname "$0")/../lib/github-only.sh"
 [[ "${TAG}" =~ ^qemu/v[0-9a-f]{12}$ ]]
 mapfile -t assets < <(find dist -mindepth 1 -maxdepth 1 -type f -printf '%f\n' | LC_ALL=C sort)
 for asset in "${assets[@]}"; do

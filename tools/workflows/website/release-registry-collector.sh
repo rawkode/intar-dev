@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # deploy.yml, job deploy-web, step "Release the image registry collector".
 set -euo pipefail
+# shellcheck source=../lib/github-only.sh
+. "$(dirname "$0")/../lib/github-only.sh"
 # A hold that left no evidence stopped before its pause answered, mostly
 # because its admission or inventory proof refused, which an operator's pause
 # or a sweep in flight does. Releasing would resume a pause this run never

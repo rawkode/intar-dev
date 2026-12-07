@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # deploy.yml, job deploy-web, step "Drain and recheck maintenance".
 set -euo pipefail
+# shellcheck source=../lib/github-only.sh
+. "$(dirname "$0")/../lib/github-only.sh"
 sleep 30
 expected_version_id="$(jq -er '.deployed_version_id' \
   "${RUNNER_TEMP}/web-maintenance.json")"

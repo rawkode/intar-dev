@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # image-ops workflow, cleanup job, "Resolve one stalled sweep" step.
 set -euo pipefail
+# shellcheck source=../lib/github-only.sh
+. "$(dirname "$0")/../lib/github-only.sh"
 evidence_dir="${RUNNER_TEMP}/intar-image-registry-cleanup"
 state_file="${evidence_dir}/state.json"
 reap_file="${evidence_dir}/stalled-sweep-resolution.json"

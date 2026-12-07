@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # deploy.yml, job deploy-web, step "Enable maintenance for pending migrations".
 set -euo pipefail
+# shellcheck source=../lib/github-only.sh
+. "$(dirname "$0")/../lib/github-only.sh"
 # The maintenance version is the tested configuration with only the
 # maintenance variable changed. It keeps the binding to the collector,
 # and deploy-web.sh tags it web-<sha12>-maintenance, the tag the

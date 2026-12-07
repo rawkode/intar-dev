@@ -1,7 +1,8 @@
 // The workflow step tasks, a project of their own so the root `cuenv task`
 // lists only developer tasks. A step runs `cuenv task -p ci --package ci
-// <name>`, and each task still runs from the repository root (see #Script in
-// ci/workflows/tasks.cue).
+// <name>`. The tasks are the scripts in tools/workflows, found by `scriptDirs`
+// (ci/workflows/scripts.cue) and generated into ci/scripts.gen.cue; each runs
+// from the repository root.
 //
 // The package is not cuenv: CUE unifies the root env.cue into a package cuenv
 // directory below it, which would merge the two projects.
@@ -14,5 +15,5 @@ import (
 
 schema.#Project & {
 	name:  "intar-ci"
-	tasks: workflows.tasks
+	scriptDirs: workflows.scriptDirs
 }

@@ -4,6 +4,8 @@
 # and boot-tested. Its checksums go into pins.txt, and that change, with the
 # bumped sources.txt, becomes the pull request updates/qemu.
 set -euo pipefail
+# shellcheck source=../lib/github-only.sh
+. "$(dirname "$0")/../lib/github-only.sh"
 here="$(cd "$(dirname "$0")" && pwd)"
 [[ "${TAG}" =~ ^qemu/v[0-9a-f]{12}$ && "${QEMU_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 [ "qemu/v$(bash "${here}/set.sh")" = "${TAG}" ] || { echo "This checkout does not build ${TAG}." >&2; exit 1; }

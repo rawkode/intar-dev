@@ -26,6 +26,8 @@
 # signed again with that entitlement given back, never through --deep, which
 # would take the entitlement away, and macOS then refuses it the hypervisor.
 set -euo pipefail
+# shellcheck source=../lib/github-only.sh
+. "$(dirname "$0")/../lib/github-only.sh"
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "${here}/../../.." && pwd)"
 cd "${root}"

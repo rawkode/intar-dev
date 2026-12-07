@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # release.yml, job build, step "Smoke-test image CLI release package".
 set -euo pipefail
+# shellcheck source=../lib/github-only.sh
+. "$(dirname "$0")/../lib/github-only.sh"
 smoke_root="$(mktemp -d)"
 cleanup_smoke() {
   rm -rf "${smoke_root}"

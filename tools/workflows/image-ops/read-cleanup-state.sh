@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # image-ops workflow, cleanup job, "Read the collector status and the shared ledger" step.
 set -euo pipefail
+# shellcheck source=../lib/github-only.sh
+. "$(dirname "$0")/../lib/github-only.sh"
 evidence_dir="${RUNNER_TEMP}/intar-image-registry-cleanup"
 state_file="${evidence_dir}/state.json"
 collector_file="${evidence_dir}/collector-status.json"

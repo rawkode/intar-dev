@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # deploy.yml, job deploy-web, step "Capture pre-migration D1 evidence".
 set -euo pipefail
+# shellcheck source=../lib/github-only.sh
+. "$(dirname "$0")/../lib/github-only.sh"
 d1_info="${RUNNER_TEMP}/production-d1-info.json"
 bookmark="${RUNNER_TEMP}/production-d1-bookmark.json"
 plan="${RUNNER_TEMP}/production-d1-plan.json"

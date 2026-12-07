@@ -201,13 +201,3 @@ let _takeBump = {
 		path: "${{ runner.temp }}/kernel-bump"
 	}
 }
-
-tasks: {
-	"kernel-check": #Script & {_script:      "tools/workflows/kernel/check.sh"}
-	"kernel-apply-bump": #Script & {_script: "tools/workflows/kernel/apply-bump.sh"}
-	"kernel-build": #Script & {_script:      "tools/workflows/kernel/build.sh"}
-	"kernel-smoke": #Script & {_script:      "tools/workflows/kernel/smoke.sh"}
-	"kernel-checksums": #Script & {_script:  "tools/workflows/kernel/checksums.sh"}
-	"kernel-publish": #Script & {_script:    "tools/workflows/kernel/publish.sh", _production: true}
-	"kernel-pin-pr": #Script & {_script:     "tools/workflows/kernel/pin-pr.sh", _production: true}
-}

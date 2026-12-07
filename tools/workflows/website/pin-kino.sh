@@ -6,6 +6,8 @@
 # artifact, and places no VM otherwise, so the deploy stops here, before
 # maintenance, on a pin whose artifact image-ops has not pushed.
 set -euo pipefail
+# shellcheck source=../lib/github-only.sh
+. "$(dirname "$0")/../lib/github-only.sh"
 pin_file=tools/deploy/kino-pin.json
 if [ ! -f "${pin_file}" ]; then
   printf 'No Kino pin: no VM is placed until one is deployed.\n' >> "${GITHUB_STEP_SUMMARY}"

@@ -344,16 +344,3 @@ import "github.com/intar-dev/intar-dev/ci/gha"
 		}
 	}
 }
-
-// The run steps above, one script each in tools/workflows/image-ops. A task
-// that authenticates to production or changes anything outside the runner is
-// _production; the authority check and the evidence scrub touch only the runner.
-tasks: {
-	"image-ops-kino-promote": #Script & {_script: "tools/workflows/image-ops/kino-promote.sh", _production: true}
-	"image-ops-validate-cleanup-authority": #Script & {_script: "tools/workflows/image-ops/validate-cleanup-authority.sh"}
-	"image-ops-read-cleanup-state": #Script & {_script: "tools/workflows/image-ops/read-cleanup-state.sh", _production: true}
-	"image-ops-plan-cleanup": #Script & {_script: "tools/workflows/image-ops/plan-cleanup.sh", _production: true}
-	"image-ops-run-cleanup": #Script & {_script: "tools/workflows/image-ops/run-cleanup.sh", _production: true}
-	"image-ops-resolve-stalled-sweep": #Script & {_script: "tools/workflows/image-ops/resolve-stalled-sweep.sh", _production: true}
-	"image-ops-scrub-cleanup-evidence": #Script & {_script: "tools/workflows/image-ops/scrub-cleanup-evidence.sh"}
-}

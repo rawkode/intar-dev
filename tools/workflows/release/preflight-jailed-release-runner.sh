@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # release.yml, job build, step "Preflight jailed release runner".
 set -euo pipefail
+# shellcheck source=../lib/github-only.sh
+. "$(dirname "$0")/../lib/github-only.sh"
 test "$(uname -m)" = x86_64
 test "$(ps -p 1 -o comm= | tr -d ' ')" = systemd
 test "$(stat -fc %T /sys/fs/cgroup)" = cgroup2fs

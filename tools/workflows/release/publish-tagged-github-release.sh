@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # release.yml, job publish, step "Publish tagged GitHub release".
 set -euo pipefail
+# shellcheck source=../lib/github-only.sh
+. "$(dirname "$0")/../lib/github-only.sh"
 test "$(git cat-file -t "refs/tags/${TAG}")" = tag
 git merge-base --is-ancestor "${TAG}^{commit}" origin/main
 test "$(gh release view "${TAG}" --json isDraft --jq .isDraft)" = true

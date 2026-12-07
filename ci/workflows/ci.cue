@@ -234,9 +234,6 @@ _upload: {
 	}
 }
 
-tasks: {
-	"ci-release-plan": #Script & {_script: "tools/workflows/ci/release-plan.sh"}
-}
 
 // deploy.yml and release.yml act on main's tip once CI passed for it.
 //

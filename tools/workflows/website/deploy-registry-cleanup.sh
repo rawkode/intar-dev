@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # deploy.yml, job deploy-web, step "Deploy the image registry cleanup worker".
 set -euo pipefail
+# shellcheck source=../lib/github-only.sh
+. "$(dirname "$0")/../lib/github-only.sh"
 # Astro builds this auxiliary worker next to the parent configuration,
 # and the tested artifact carries both. The collector reads the live
 # maintenance flag from the parent version that serves traffic, and

@@ -8,6 +8,8 @@
 # the pin pull request merges. A Kino release that keeps the guest contract needs no drain:
 # running VMs keep their Kino, new ones get the pinned one.
 set -euo pipefail
+# shellcheck source=../lib/github-only.sh
+. "$(dirname "$0")/../lib/github-only.sh"
 [[ "${KINO_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "kino_version must be X.Y.Z" >&2; exit 1; }
 test -n "${INTAR_IMAGE_PUBLISH_TOKEN}"
 tag="kino/v${KINO_VERSION}"

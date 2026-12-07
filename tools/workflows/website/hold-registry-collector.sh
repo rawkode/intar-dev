@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # deploy.yml, job deploy-web, step "Hold the image registry collector before the migration".
 set -euo pipefail
+# shellcheck source=../lib/github-only.sh
+. "$(dirname "$0")/../lib/github-only.sh"
 case "${REGISTRY_CLEANUP_MODE}" in
   report-only|delete) ;;
   *) echo "REGISTRY_CLEANUP_MODE must be report-only or delete" >&2; exit 1 ;;

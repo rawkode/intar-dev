@@ -179,12 +179,3 @@ let _takeSources = {
 		path: "tools/workflows/qemu/"
 	}
 }
-
-tasks: {
-	"qemu-check": #Script & {_script:     "tools/workflows/qemu/check.sh"}
-	"qemu-build": #Script & {_script:     "tools/workflows/qemu/build.sh"}
-	"qemu-smoke": #Script & {_script:     "tools/workflows/qemu/smoke.sh"}
-	"qemu-checksums": #Script & {_script: "tools/workflows/qemu/checksums.sh"}
-	"qemu-publish": #Script & {_script:   "tools/workflows/qemu/publish.sh", _production: true}
-	"qemu-pin-pr": #Script & {_script:    "tools/workflows/qemu/pin-pr.sh", _production: true}
-}

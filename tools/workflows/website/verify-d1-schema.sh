@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # deploy.yml, job deploy-web, step "Verify production D1 schema".
 set -euo pipefail
+# shellcheck source=../lib/github-only.sh
+. "$(dirname "$0")/../lib/github-only.sh"
 evidence="${RUNNER_TEMP}/production-d1-verified.json"
 bun tools/database/verify-generated-d1-schema.ts \
   --database-id "${DATABASE_ID}" \

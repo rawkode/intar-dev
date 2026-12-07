@@ -330,18 +330,3 @@ let _gitCliff = {
 		},
 	]
 }
-
-// Every release step runs only in GitHub Actions: they tag, publish, open pull
-// requests, or reconfigure the runner as root.
-tasks: {
-	"release-plan": #Script & {_script: "tools/workflows/release/plan-release.sh", _production: true}
-	"release-update-pr": #Script & {_script: "tools/workflows/release/update-release-pr.sh", _production: true}
-	"release-preflight-jailed-release-runner": #Script & {_script: "tools/workflows/release/preflight-jailed-release-runner.sh", _production: true}
-	"release-build-release-artifacts": #Script & {_script: "tools/workflows/release/build-release-artifacts.sh", _production: true}
-	"release-build-jumper-macos": #Script & {_script: "tools/workflows/release/build-jumper-macos.sh", _production: true}
-	"release-check-release-payload": #Script & {_script: "tools/workflows/release/check-release-payload.sh"}
-	"release-privileged-agent-package-smoke": #Script & {_script: "tools/workflows/release/privileged-agent-package-smoke.sh", _production: true}
-	"release-smoke-test-image-cli-package": #Script & {_script: "tools/workflows/release/smoke-test-image-cli-package.sh", _production: true}
-	"release-publish-tagged-github-release": #Script & {_script: "tools/workflows/release/publish-tagged-github-release.sh", _production: true}
-	"release-web-pins": #Script & {_script: "tools/workflows/release/web-pins.sh", _production: true}
-}

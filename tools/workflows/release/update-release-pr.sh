@@ -7,6 +7,8 @@
 # pushes, so CI runs on the pull request; with nothing to release, the pull
 # request is closed.
 set -euo pipefail
+# shellcheck source=../lib/github-only.sh
+. "$(dirname "$0")/../lib/github-only.sh"
 # A re-run keeps its run's commit. Only the run for main's tip may rewrite the
 # pull request; a push that moved main has a run of its own that follows.
 main="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
