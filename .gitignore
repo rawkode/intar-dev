@@ -27,3 +27,7 @@ dist/
 .claude/settings.local.json
 .claude/scheduled_tasks.lock
 .claude/scheduled_tasks.json
+
+# BEGIN cuenv scripts
+scripts.gen.cue
+# END cuenv scripts
