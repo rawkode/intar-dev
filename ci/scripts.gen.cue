@@ -4,51 +4,51 @@
 package ci
 
 scripts: {
-	"ci-release-plan":                           {file: "../tools/workflows/ci/release-plan.sh", interpreter: *"bash" | _}
-	"deploy-find-builds":                        {file: "../tools/workflows/deploy/find-builds.sh", interpreter: *"bash" | _}
-	"deploy-verify-revision":                    {file: "../tools/workflows/deploy/verify-revision.sh", interpreter: *"bash" | _}
-	"image-ops-kino-promote":                    {file: "../tools/workflows/image-ops/kino-promote.sh", interpreter: *"bash" | _}
-	"image-ops-plan-cleanup":                    {file: "../tools/workflows/image-ops/plan-cleanup.sh", interpreter: *"bash" | _}
-	"image-ops-read-cleanup-state":              {file: "../tools/workflows/image-ops/read-cleanup-state.sh", interpreter: *"bash" | _}
-	"image-ops-resolve-stalled-sweep":           {file: "../tools/workflows/image-ops/resolve-stalled-sweep.sh", interpreter: *"bash" | _}
-	"image-ops-run-cleanup":                     {file: "../tools/workflows/image-ops/run-cleanup.sh", interpreter: *"bash" | _}
-	"image-ops-scrub-cleanup-evidence":          {file: "../tools/workflows/image-ops/scrub-cleanup-evidence.sh", interpreter: *"bash" | _}
-	"image-ops-validate-cleanup-authority":      {file: "../tools/workflows/image-ops/validate-cleanup-authority.sh", interpreter: *"bash" | _}
-	"kernel-apply-bump":                         {file: "../tools/workflows/kernel/apply-bump.sh", interpreter: *"bash" | _}
-	"kernel-build":                              {file: "../tools/workflows/kernel/build.sh", interpreter: *"bash" | _}
-	"kernel-check":                              {file: "../tools/workflows/kernel/check.sh", interpreter: *"bash" | _}
-	"kernel-checksums":                          {file: "../tools/workflows/kernel/checksums.sh", interpreter: *"bash" | _}
-	"kernel-pin-pr":                             {file: "../tools/workflows/kernel/pin-pr.sh", interpreter: *"bash" | _}
-	"kernel-publish":                            {file: "../tools/workflows/kernel/publish.sh", interpreter: *"bash" | _}
-	"kernel-smoke":                              {file: "../tools/workflows/kernel/smoke.sh", interpreter: *"bash" | _}
-	"qemu-build":                                {file: "../tools/workflows/qemu/build.sh", interpreter: *"bash" | _}
-	"qemu-check":                                {file: "../tools/workflows/qemu/check.sh", interpreter: *"bash" | _}
-	"qemu-checksums":                            {file: "../tools/workflows/qemu/checksums.sh", interpreter: *"bash" | _}
-	"qemu-pin-pr":                               {file: "../tools/workflows/qemu/pin-pr.sh", interpreter: *"bash" | _}
-	"qemu-publish":                              {file: "../tools/workflows/qemu/publish.sh", interpreter: *"bash" | _}
-	"qemu-smoke":                                {file: "../tools/workflows/qemu/smoke.sh", interpreter: *"bash" | _}
-	"release-build-jumper-macos":                {file: "../tools/workflows/release/build-jumper-macos.sh", interpreter: *"bash" | _}
-	"release-build-release-artifacts":           {file: "../tools/workflows/release/build-release-artifacts.sh", interpreter: *"bash" | _}
-	"release-check-release-payload":             {file: "../tools/workflows/release/check-release-payload.sh", interpreter: *"bash" | _}
-	"release-plan":                              {file: "../tools/workflows/release/plan-release.sh", interpreter: *"bash" | _}
-	"release-preflight-jailed-release-runner":   {file: "../tools/workflows/release/preflight-jailed-release-runner.sh", interpreter: *"bash" | _}
-	"release-privileged-agent-package-smoke":    {file: "../tools/workflows/release/privileged-agent-package-smoke.sh", interpreter: *"bash" | _}
-	"release-publish-tagged-github-release":     {file: "../tools/workflows/release/publish-tagged-github-release.sh", interpreter: *"bash" | _}
-	"release-smoke-test-image-cli-package":      {file: "../tools/workflows/release/smoke-test-image-cli-package.sh", interpreter: *"bash" | _}
-	"release-update-pr":                         {file: "../tools/workflows/release/update-release-pr.sh", interpreter: *"bash" | _}
-	"release-web-pins":                          {file: "../tools/workflows/release/web-pins.sh", interpreter: *"bash" | _}
-	"website-apply-d1-migrations":               {file: "../tools/workflows/website/apply-d1-migrations.sh", interpreter: *"bash" | _}
-	"website-apply-d1-seeds":                    {file: "../tools/workflows/website/apply-d1-seeds.sh", interpreter: *"bash" | _}
-	"website-capture-pre-migration-d1-evidence": {file: "../tools/workflows/website/capture-pre-migration-d1-evidence.sh", interpreter: *"bash" | _}
-	"website-deploy-production":                 {file: "../tools/workflows/website/deploy-production.sh", interpreter: *"bash" | _}
-	"website-deploy-registry-cleanup":           {file: "../tools/workflows/website/deploy-registry-cleanup.sh", interpreter: *"bash" | _}
-	"website-drain-maintenance":                 {file: "../tools/workflows/website/drain-maintenance.sh", interpreter: *"bash" | _}
-	"website-enable-maintenance":                {file: "../tools/workflows/website/enable-maintenance.sh", interpreter: *"bash" | _}
-	"website-hold-registry-collector":           {file: "../tools/workflows/website/hold-registry-collector.sh", interpreter: *"bash" | _}
-	"website-pin-kino":                          {file: "../tools/workflows/website/pin-kino.sh", interpreter: *"bash" | _}
-	"website-pin-production-config":             {file: "../tools/workflows/website/pin-production-config.sh", interpreter: *"bash" | _}
-	"website-plan-d1-migrations":                {file: "../tools/workflows/website/plan-d1-migrations.sh", interpreter: *"bash" | _}
-	"website-release-registry-collector":        {file: "../tools/workflows/website/release-registry-collector.sh", interpreter: *"bash" | _}
-	"website-summarize-deploy":                  {file: "../tools/workflows/website/summarize-deploy.sh", interpreter: *"bash" | _}
-	"website-verify-d1-schema":                  {file: "../tools/workflows/website/verify-d1-schema.sh", interpreter: *"bash" | _}
+	"ci-release-plan":                           {file: "//tools/workflows/ci/release-plan.sh"}
+	"deploy-find-builds":                        {file: "//tools/workflows/deploy/find-builds.sh"}
+	"deploy-verify-revision":                    {file: "//tools/workflows/deploy/verify-revision.sh"}
+	"image-ops-kino-promote":                    {file: "//tools/workflows/image-ops/kino-promote.sh"}
+	"image-ops-plan-cleanup":                    {file: "//tools/workflows/image-ops/plan-cleanup.sh"}
+	"image-ops-read-cleanup-state":              {file: "//tools/workflows/image-ops/read-cleanup-state.sh"}
+	"image-ops-resolve-stalled-sweep":           {file: "//tools/workflows/image-ops/resolve-stalled-sweep.sh"}
+	"image-ops-run-cleanup":                     {file: "//tools/workflows/image-ops/run-cleanup.sh"}
+	"image-ops-scrub-cleanup-evidence":          {file: "//tools/workflows/image-ops/scrub-cleanup-evidence.sh"}
+	"image-ops-validate-cleanup-authority":      {file: "//tools/workflows/image-ops/validate-cleanup-authority.sh"}
+	"kernel-apply-bump":                         {file: "//tools/workflows/kernel/apply-bump.sh"}
+	"kernel-build":                              {file: "//tools/workflows/kernel/build.sh"}
+	"kernel-check":                              {file: "//tools/workflows/kernel/check.sh"}
+	"kernel-checksums":                          {file: "//tools/workflows/kernel/checksums.sh"}
+	"kernel-pin-pr":                             {file: "//tools/workflows/kernel/pin-pr.sh"}
+	"kernel-publish":                            {file: "//tools/workflows/kernel/publish.sh"}
+	"kernel-smoke":                              {file: "//tools/workflows/kernel/smoke.sh"}
+	"qemu-build":                                {file: "//tools/workflows/qemu/build.sh"}
+	"qemu-check":                                {file: "//tools/workflows/qemu/check.sh"}
+	"qemu-checksums":                            {file: "//tools/workflows/qemu/checksums.sh"}
+	"qemu-pin-pr":                               {file: "//tools/workflows/qemu/pin-pr.sh"}
+	"qemu-publish":                              {file: "//tools/workflows/qemu/publish.sh"}
+	"qemu-smoke":                                {file: "//tools/workflows/qemu/smoke.sh"}
+	"release-build-jumper-macos":                {file: "//tools/workflows/release/build-jumper-macos.sh"}
+	"release-build-release-artifacts":           {file: "//tools/workflows/release/build-release-artifacts.sh"}
+	"release-check-release-payload":             {file: "//tools/workflows/release/check-release-payload.sh"}
+	"release-plan":                              {file: "//tools/workflows/release/plan-release.sh"}
+	"release-preflight-jailed-release-runner":   {file: "//tools/workflows/release/preflight-jailed-release-runner.sh"}
+	"release-privileged-agent-package-smoke":    {file: "//tools/workflows/release/privileged-agent-package-smoke.sh"}
+	"release-publish-tagged-github-release":     {file: "//tools/workflows/release/publish-tagged-github-release.sh"}
+	"release-smoke-test-image-cli-package":      {file: "//tools/workflows/release/smoke-test-image-cli-package.sh"}
+	"release-update-pr":                         {file: "//tools/workflows/release/update-release-pr.sh"}
+	"release-web-pins":                          {file: "//tools/workflows/release/web-pins.sh"}
+	"website-apply-d1-migrations":               {file: "//tools/workflows/website/apply-d1-migrations.sh"}
+	"website-apply-d1-seeds":                    {file: "//tools/workflows/website/apply-d1-seeds.sh"}
+	"website-capture-pre-migration-d1-evidence": {file: "//tools/workflows/website/capture-pre-migration-d1-evidence.sh"}
+	"website-deploy-production":                 {file: "//tools/workflows/website/deploy-production.sh"}
+	"website-deploy-registry-cleanup":           {file: "//tools/workflows/website/deploy-registry-cleanup.sh"}
+	"website-drain-maintenance":                 {file: "//tools/workflows/website/drain-maintenance.sh"}
+	"website-enable-maintenance":                {file: "//tools/workflows/website/enable-maintenance.sh"}
+	"website-hold-registry-collector":           {file: "//tools/workflows/website/hold-registry-collector.sh"}
+	"website-pin-kino":                          {file: "//tools/workflows/website/pin-kino.sh"}
+	"website-pin-production-config":             {file: "//tools/workflows/website/pin-production-config.sh"}
+	"website-plan-d1-migrations":                {file: "//tools/workflows/website/plan-d1-migrations.sh"}
+	"website-release-registry-collector":        {file: "//tools/workflows/website/release-registry-collector.sh"}
+	"website-summarize-deploy":                  {file: "//tools/workflows/website/summarize-deploy.sh"}
+	"website-verify-d1-schema":                  {file: "//tools/workflows/website/verify-d1-schema.sh"}
 }
