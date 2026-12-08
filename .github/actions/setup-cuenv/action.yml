@@ -8,15 +8,15 @@ runs:
     - name: Install cuenv
       shell: bash
       env:
-        CUENV_VERSION: 0.84.0
+        CUENV_VERSION: 0.85.0
         # GitHub's digests for the cuenv-linux-x64, cuenv-linux-arm64 and
         # cuenv-darwin-arm64 assets of that release.
-        CUENV_SHA256_X64: 67780db53a206594d87a6fb9139f5822f03c4a87b9451db1e1a6c86b177726a0
-        CUENV_SHA256_ARM64: 80b3521fdb20fad38ae3a19b1c90b92f7360b57490ceec7cb8c602012a8dc6a4
-        CUENV_SHA256_DARWIN_ARM64: abaeccaa35a487654627f664ff4d2bc30d85667f5751dc811383a5e09067a7cb
+        CUENV_SHA256_X64: 29962c11c410c7b5206401257124dda7a0681ddc2b88490536abec3f8e002a2b
+        CUENV_SHA256_ARM64: c6d0e698761a5f6721e24da041250f82b57d33d00b8e84e1f550c1b260fb979f
+        CUENV_SHA256_DARWIN_ARM64: 7e4c7da04105a420c4e8e8815af745a98f048b439d55246c0ea0cda897170c1b
         # The zip and module.cue layers that registry.cue.works serves for
-        # github.com/cuenv/cuenv@v0.84.0, the dependency in cue.mod/module.cue.
-        SCHEMA_ZIP_SHA256: 0aada461352d737358b50770a2ef6224b2733019173b09807226bc8587387ca2
+        # github.com/cuenv/cuenv@v0.85.0, the dependency in cue.mod/module.cue.
+        SCHEMA_ZIP_SHA256: 148ecbdcbbe669ffd87a9a9f6de6885ccb9ccc009321f40ef1556c63f783e83f
         SCHEMA_MOD_SHA256: 77706f46e39a8ece29c2891653131fa6643a964119f4b11aba89da0e4768cbe6
       run: |
         set -euo pipefail
