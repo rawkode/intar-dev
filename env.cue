@@ -239,6 +239,8 @@ schema.#Project & {
 		"sync-check": #Bash & {
 			_script: """
 				cuenv sync codegen --check
+				# .gitignore is generated from .rules.cue.
+				cuenv sync rules --check
 				# No sync loads the intar-ci project in ci/env.cue that every
 				# workflow step task runs in.
 				cuenv task -p ci --package ci -o json >/dev/null
