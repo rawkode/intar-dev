@@ -25,7 +25,7 @@ Linux archive.
   nothing. The root `Cargo.toml` and `Cargo.lock` belong to no product, so a
   `feat(deps)`, `fix(deps)`, or `build(deps)` commit that changes either of
   them, with or without other files, also counts for each product that ships
-  what it changed (`tools/workflows/release/deps-commits.py`): a `Cargo.lock`
+  what it changed (`tools/workflows/release/lib/deps-commits.py`): a `Cargo.lock`
   package in the dependency closure of the product's crates, including the
   jailer and jailerd in the agent's archive, or a `[workspace.dependencies]`
   entry those crates use directly. Any other root `Cargo.toml` change, such as

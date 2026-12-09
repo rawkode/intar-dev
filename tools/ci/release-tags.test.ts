@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, expect, test } from "bun:test";
 
-// release.yml's plan-release.sh and publish-tagged-github-release.sh in a
+// release.yml's plan.sh and publish-tagged-github-release.sh in a
 // scratch repository. git and deps-commits.py are real; gh and git-cliff are
 // stand-ins that read the releases from releases.json and log their calls.
 const tools = resolve(import.meta.dir, "../workflows/release");
@@ -47,7 +47,8 @@ function fixture(releases: Record<string, string>, tagged = true) {
   writeFileSync(join(repo, "tools/workflows/release/products.json"), JSON.stringify([
     { project: "a", prefix: "a", package: "a", binary: "a", manifest: "crates/a/Cargo.toml", runner: "r", paths: ["crates/a/**"] },
   ]));
-  for (const file of ["deps-commits.py", "cliff.toml"]) {
+  mkdirSync(join(repo, "tools/workflows/release/lib"), { recursive: true });
+  for (const file of ["lib/deps-commits.py", "cliff.toml"]) {
     writeFileSync(join(repo, "tools/workflows/release", file), readFileSync(join(tools, file)));
   }
   writeFileSync(join(repo, "Cargo.toml"), "[workspace]\n");
@@ -87,7 +88,7 @@ case "$*" in *--bumped-version*) echo "\${CLIFF_NEXT}" ;; *--context*) echo "\${
 function plan(fixtureRoot: ReturnType<typeof fixture>, next: string, context = "[]") {
   const output = join(fixtureRoot.root, "output");
   writeFileSync(output, "");
-  const ran = spawnSync("bash", [join(tools, "plan-release.sh")], {
+  const ran = spawnSync("bash", [join(tools, "plan.sh")], {
     cwd: fixtureRoot.repo,
     encoding: "utf8",
     env: { ...env, PATH: `${fixtureRoot.bin}:${env.PATH}`, GITHUB_SHA: fixtureRoot.head, GITHUB_OUTPUT: output, GITHUB_REPOSITORY: "o/r", CLIFF_NEXT: next, CLIFF_CONTEXT: context },

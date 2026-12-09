@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-const script = join(import.meta.dirname, "../workflows/website/check-scenario-publish-refs.sh");
+const script = join(import.meta.dirname, "../workflows/website/lib/check-scenario-publish-refs.sh");
 
 let dir: string;
 let remote: string;
@@ -95,6 +95,6 @@ describe("the scenario-publish refs the source card shows", () => {
 
   it("is part of the step that verifies the production configuration", () => {
     const pin = readFileSync(join(import.meta.dirname, "../workflows/website/pin-production-config.sh"), "utf8");
-    expect(pin).toContain('tools/workflows/website/check-scenario-publish-refs.sh" "${config}"');
+    expect(pin).toContain('tools/workflows/website/lib/check-scenario-publish-refs.sh" "${config}"');
   });
 });

@@ -38,7 +38,8 @@ OIDC allowlist in `apps/web/src/lib/github-oidc.ts`.
     (`cuenv task -p ci --package ci <workflow>-<step>`). Each is
     `tools/workflows/<workflow>/<step>.sh`, found by `scriptDirs` in
     `ci/workflows/scripts.cue` and listed in the generated
-    `ci/scripts.gen.cue` (`cuenv sync scripts -p ci --package ci`). A step that
+    `ci/scripts.gen.cue` (`cuenv sync scripts -p ci --package ci`). Files in a
+    directory's `lib/` are helpers, not steps. A step that
     uses production credentials or changes anything outside the runner sources
     `tools/workflows/lib/github-only.sh` and refuses to start outside GitHub
     Actions.

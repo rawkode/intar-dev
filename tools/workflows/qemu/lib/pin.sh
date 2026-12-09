@@ -3,8 +3,8 @@
 # Writes pins.txt for the set these sources build from the checksums of the
 # release that was just published.
 set -euo pipefail
-here="$(cd "$(dirname "$0")" && pwd)"
-set_id="$(bash "${here}/set.sh")"
+here="$(cd "$(dirname "$0")/.." && pwd)"
+set_id="$(bash "${here}/lib/set.sh")"
 {
   sed -n '/^#/p' "${here}/pins.txt"
   echo "set ${set_id}"

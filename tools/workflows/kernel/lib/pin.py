@@ -15,7 +15,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[4]
 SRC = ROOT / "crates/intar-image-build/src"
 PLATFORM_TEST = "the_baked_platform_is_pinned_to_the_image_format"
 

@@ -12,10 +12,10 @@ mkdir -p "${bump}"
 # Always there, so the jobs after this one have something to take.
 echo '{"newer": false}' > "${bump}/latest.json"
 if [ "${GITHUB_EVENT_NAME}" != pull_request ]; then
-  bash "${here}/latest.sh" > "${bump}/latest.json"
+  bash "${here}/lib/latest.sh" > "${bump}/latest.json"
   cat "${bump}/latest.json"
   if [ "$(jq -r .newer "${bump}/latest.json")" = true ]; then
-    python3 "${here}/bump.py" "${bump}/latest.json"
+    python3 "${here}/lib/bump.py" "${bump}/latest.json"
   fi
 fi
 inputs="$(cargo run --locked --quiet -p intar-image-build --example kernel_inputs -- amd64 "${RUNNER_TEMP}/kernel-inputs")"

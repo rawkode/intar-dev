@@ -4,10 +4,10 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, expect, test } from "bun:test";
 
-// tools/workflows/release/deps-commits.py: which dependency fixes in the root
+// tools/workflows/release/lib/deps-commits.py: which dependency fixes in the root
 // Cargo.lock release which product.
 const root = resolve(import.meta.dir, "../..");
-const script = join(root, "tools/workflows/release/deps-commits.py");
+const script = join(root, "tools/workflows/release/lib/deps-commits.py");
 const roots: string[] = [];
 const products: { package: string }[] = JSON.parse(
   readFileSync(join(root, "tools/workflows/release/products.json"), "utf8"),
@@ -93,7 +93,7 @@ function commit(repo: string, message: string, files: Record<string, string>) {
   return `${run("git", ["rev-parse", "HEAD"], repo)} ${message}`;
 }
 
-// The product's real products.json entry, as plan-release.sh passes it.
+// The product's real products.json entry, as plan.sh passes it.
 function released(repo: string, packageName: string) {
   const product = products.find((p) => p.package === packageName);
   return run("python3", [script, "base", JSON.stringify(product)], repo);

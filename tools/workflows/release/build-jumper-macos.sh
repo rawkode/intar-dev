@@ -44,7 +44,7 @@ version="$("${built}" --version | sed -n 's/^jumper //p')"
 [ -z "${VERSION:-}" ] || [ "${VERSION}" = "${version}" ] || { echo "The app is version ${version}, not the ${VERSION} to release." >&2; exit 1; }
 
 # The pinned QEMU, checked against its pin, in target/release/qemu.
-bash "${root}/tools/workflows/qemu/fetch.sh" release
+bash "${root}/tools/workflows/qemu/lib/fetch.sh" release
 qemu="target/release/qemu"
 
 app="target/release/bundle/Intar.app"

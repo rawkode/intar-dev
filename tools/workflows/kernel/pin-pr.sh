@@ -14,7 +14,7 @@ rm -rf "${sums}"
 gh release download "${TAG}" --pattern intar-kernel_checksums.txt --dir "${sums}"
 amd64="$(sed -nE 's/^([0-9a-f]{64})  intar-kernel_amd64\.tar\.gz$/\1/p' "${sums}/intar-kernel_checksums.txt")"
 arm64="$(sed -nE 's/^([0-9a-f]{64})  intar-kernel_arm64\.tar\.gz$/\1/p' "${sums}/intar-kernel_checksums.txt")"
-python3 "${here}/pin.py" "${amd64}" "${arm64}"
+python3 "${here}/lib/pin.py" "${amd64}" "${arm64}"
 cargo fmt -p intar-image-build -- --check
 cargo test --locked --quiet -p intar-image-build
 

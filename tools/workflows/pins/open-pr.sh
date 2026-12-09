@@ -20,7 +20,7 @@ gh auth setup-git --hostname github.com
 git checkout -B "${branch}"
 git add -- "$@"
 git commit --quiet -m "${title}"
-tools/workflows/release/push-bot-branch.sh "${branch}"
+tools/workflows/release/lib/push-bot-branch.sh "${branch}"
 pr="$(gh pr list --head "${branch}" --base main --state open --json number --jq '.[0].number // empty')"
 if [ -n "${pr}" ]; then
   gh pr edit "${pr}" --title "${title}" --body-file "${body}"

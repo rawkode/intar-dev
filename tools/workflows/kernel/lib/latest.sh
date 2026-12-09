@@ -8,7 +8,7 @@
 # bump.py takes that object. With GITHUB_OUTPUT set, newer= and version= are
 # written there too. Needs bash, curl, xz, jq and awk.
 set -euo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")/../../.."
+cd "$(dirname "${BASH_SOURCE[0]}")/../../../.."
 rs=crates/intar-image-build/src/kernel.rs
 
 # The first string literal at or after a constant's declaration.

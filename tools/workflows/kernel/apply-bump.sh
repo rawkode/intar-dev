@@ -6,5 +6,5 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 latest="${RUNNER_TEMP}/kernel-bump/latest.json"
 if [ "$(jq -r .newer "${latest}")" = true ]; then
-  python3 "${here}/bump.py" "${latest}"
+  python3 "${here}/lib/bump.py" "${latest}"
 fi

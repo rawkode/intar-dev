@@ -9,14 +9,14 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 version="$(sed -nE 's|^qemu .*/qemu-([0-9.]+)\.tar\.xz .*$|\1|p' "${here}/sources.txt")"
 if [ "${GITHUB_EVENT_NAME}" != pull_request ]; then
-  bash "${here}/latest.sh" > "${RUNNER_TEMP}/qemu-latest.json"
+  bash "${here}/lib/latest.sh" > "${RUNNER_TEMP}/qemu-latest.json"
   cat "${RUNNER_TEMP}/qemu-latest.json"
   if [ "$(jq -r .newer "${RUNNER_TEMP}/qemu-latest.json")" = true ]; then
-    bash "${here}/bump.sh" "${RUNNER_TEMP}/qemu-latest.json"
+    bash "${here}/lib/bump.sh" "${RUNNER_TEMP}/qemu-latest.json"
     version="$(jq -er .version "${RUNNER_TEMP}/qemu-latest.json")"
   fi
 fi
-set_id="$(bash "${here}/set.sh")"
+set_id="$(bash "${here}/lib/set.sh")"
 pinned="$(sed -n 's/^set //p' "${here}/pins.txt")"
 publish=false pin=false
 if [ "${GITHUB_EVENT_NAME}" != pull_request ] && [ "${pinned}" != "${set_id}" ]; then

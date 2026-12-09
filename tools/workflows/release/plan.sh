@@ -57,7 +57,7 @@ for product in "${product_list[@]}"; do
     # history is in it already.
     deps=""
     if [ -n "${latest}" ]; then
-      deps="$(python3 tools/workflows/release/deps-commits.py "${latest}" "${product}")"
+      deps="$(python3 tools/workflows/release/lib/deps-commits.py "${latest}" "${product}")"
     fi
     if [ -n "${deps}" ]; then
       while IFS= read -r commit; do

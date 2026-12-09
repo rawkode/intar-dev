@@ -28,9 +28,9 @@ projects=()
 while IFS= read -r file; do
   case "${file}" in
     # Only release.yml's plan and publish jobs run these.
-    "${release}"/plan-release.sh | "${release}"/publish-tagged-github-release.sh | "${release}"/kino-promote.sh | \
-      "${release}"/cliff.toml | "${release}"/deps-commits.py | "${release}"/push-bot-branch.sh) ;;
-    "${release}"/build-jumper-macos.sh | "${release}"/setup-macos-signing.sh) projects+=(intar-desktop) ;;
+    "${release}"/plan.sh | "${release}"/publish-tagged-github-release.sh | "${release}"/kino-promote.sh | \
+      "${release}"/cliff.toml | "${release}"/lib/deps-commits.py | "${release}"/lib/push-bot-branch.sh) ;;
+    "${release}"/build-jumper-macos.sh | "${release}"/lib/setup-macos-signing.sh) projects+=(intar-desktop) ;;
     "${release}"/smoke-test-image-cli-package.sh) projects+=(intar-image-cli) ;;
     "${release}"/privileged-agent-package-smoke.sh | "${release}"/preflight-jailed-release-runner.sh) projects+=(intar-agent) ;;
     *) projects=(all); break ;;

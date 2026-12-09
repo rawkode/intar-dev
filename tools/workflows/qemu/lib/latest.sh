@@ -6,7 +6,7 @@
 # names) before its SHA-256 is taken. Prints one JSON object:
 #   {"pinned", "version", "newer", "url", "sha256"}
 set -euo pipefail
-here="$(cd "$(dirname "$0")" && pwd)"
+here="$(cd "$(dirname "$0")/.." && pwd)"
 fingerprint=CEACC9E15534EBABB82D3FA03353C9CEF108B584
 sha256() { if command -v sha256sum > /dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
 read -r _ pinned_url pinned_sha256 < <(grep '^qemu ' "${here}/sources.txt")

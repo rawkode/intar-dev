@@ -3,7 +3,7 @@
 # build of the app (target/<profile>/qemu), where the app looks for it. The
 # archive comes from the release qemu/v<set> and must have the pinned SHA-256.
 set -euo pipefail
-here="$(cd "$(dirname "$0")" && pwd)"
+here="$(cd "$(dirname "$0")/.." && pwd)"
 root="$(cd "${here}/../../.." && pwd)"
 profile="${1:-debug}"
 case "$(uname -sm)" in
@@ -15,7 +15,7 @@ set_id="$(sed -n 's/^set //p' "${here}/pins.txt")"
 pin="$(sed -n "s/^${os} ${arch} //p" "${here}/pins.txt")"
 [[ "${set_id}" =~ ^[0-9a-f]{12}$ && "${pin}" =~ ^[0-9a-f]{64}$ ]] || { echo "pins.txt names no QEMU for ${os} ${arch}." >&2; exit 1; }
 # The pinned set must be the one these sources build.
-built="$(bash "${here}/set.sh")"
+built="$(bash "${here}/lib/set.sh")"
 [ "${built}" = "${set_id}" ] || { echo "pins.txt pins QEMU set ${set_id}, but the sources build ${built}: qemu.yml publishes that set and opens the pull request that pins it." >&2; exit 1; }
 
 file="intar-qemu_${os}_${arch}.tar.gz"

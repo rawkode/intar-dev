@@ -87,7 +87,7 @@ schema.#Project & {
 				  echo "Skipped: the app's bundle is built on macOS."
 				  exit 0
 				fi
-				built="$(bash tools/workflows/qemu/set.sh)"
+				built="$(bash tools/workflows/qemu/lib/set.sh)"
 				pinned="$(sed -n 's/^set //p' tools/workflows/qemu/pins.txt)"
 				if [ "${built}" != "${pinned}" ]; then
 				  echo "::warning::The app's bundle was not built: the QEMU sources build set ${built}, and ${pinned} is pinned."
@@ -106,7 +106,7 @@ schema.#Project & {
 
 		// Puts the app's pinned QEMU beside a development build of jumper,
 		// which runs no other: `cuenv task jumper-qemu`, or `-- release`.
-		"jumper-qemu": #Host & {command: "bash", args: ["-e", "tools/workflows/qemu/fetch.sh"]}
+		"jumper-qemu": #Host & {command: "bash", args: ["-e", "tools/workflows/qemu/lib/fetch.sh"]}
 
 		test: {
 			type: "group"
@@ -297,7 +297,7 @@ schema.#Project & {
 
 		// The web build deploy.yml deploys: the image registry cleanup worker it
 		// deploys from the artifact has no route and no public surface.
-		"check-web-artifact": #Host & {command: "tools/workflows/website/verify-registry-cleanup-artifact.sh"}
+		"check-web-artifact": #Host & {command: "tools/workflows/website/lib/verify-registry-cleanup-artifact.sh"}
 
 		"check-docs": #Bash & {
 			dir: path: "docs"

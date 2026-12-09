@@ -84,9 +84,9 @@ test("a change to the shared release build dry-runs every product at its manifes
 
 test("a script one product's build alone runs dry-runs that product", () => {
   expect(plan({ [`${release}/build-jumper-macos.sh`]: "#!/bin/sh\n" })).toEqual(["b/v1.0.0"]);
-  expect(plan({ [`${release}/privileged-agent-package-smoke.sh`]: "", [`${release}/setup-macos-signing.sh`]: "" })).toEqual(["a/v1.0.0", "b/v1.0.0"]);
+  expect(plan({ [`${release}/privileged-agent-package-smoke.sh`]: "", [`${release}/lib/setup-macos-signing.sh`]: "" })).toEqual(["a/v1.0.0", "b/v1.0.0"]);
 });
 
 test("plan and publish scripts dry-run nothing", () => {
-  expect(plan({ [`${release}/plan-release.sh`]: "", [`${release}/cliff.toml`]: "" })).toEqual([]);
+  expect(plan({ [`${release}/plan.sh`]: "", [`${release}/cliff.toml`]: "" })).toEqual([]);
 });

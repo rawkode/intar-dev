@@ -8,11 +8,11 @@ set -euo pipefail
 . "$(dirname "$0")/../lib/github-only.sh"
 here="$(cd "$(dirname "$0")" && pwd)"
 [[ "${TAG}" =~ ^qemu/v[0-9a-f]{12}$ && "${QEMU_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-[ "qemu/v$(bash "${here}/set.sh")" = "${TAG}" ] || { echo "This checkout does not build ${TAG}." >&2; exit 1; }
+[ "qemu/v$(bash "${here}/lib/set.sh")" = "${TAG}" ] || { echo "This checkout does not build ${TAG}." >&2; exit 1; }
 sums="${RUNNER_TEMP}/qemu-pin"
 rm -rf "${sums}"
 gh release download "${TAG}" --pattern intar-qemu_checksums.txt --dir "${sums}"
-bash "${here}/pin.sh" "${sums}/intar-qemu_checksums.txt"
+bash "${here}/lib/pin.sh" "${sums}/intar-qemu_checksums.txt"
 body="${RUNNER_TEMP}/qemu-pin-body.md"
 {
   # Backticks are Markdown here, so they come in as arguments.

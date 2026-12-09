@@ -20,7 +20,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-SRC = Path(__file__).resolve().parents[3] / "crates/intar-image-build/src"
+SRC = Path(__file__).resolve().parents[4] / "crates/intar-image-build/src"
 VERSION = re.compile(r"[0-9]+\.[0-9]+[0-9.]*-[0-9A-Za-z.+~]+")
 BASE_URL = re.compile(r"https://snapshot\.debian\.org/archive/[a-z-]+/[0-9]{8}T[0-9]{6}Z/[A-Za-z0-9/._+-]+")
 
