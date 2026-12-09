@@ -15,11 +15,15 @@ package workflows
 // refuses to go on outside GitHub Actions, so a local `cuenv task` cannot reach
 // production with a developer's credentials. The check is in the script, so it
 // holds however the file is started.
-scriptDirs: [for d in _workflowDirs {
-	from:   "module"
-	path:   "tools/workflows/\(d)"
-	prefix: "\(d)-"
-	dir: from: "module"
-}]
-
-_workflowDirs: ["ci", "deploy", "image-ops", "kernel", "qemu", "release", "website"]
+//
+// Each directory is read from the repository root, and its scripts are named
+// <prefix><file>, so build.sh in kernel and in qemu do not clash.
+scriptDirs: [
+	{from: "module", path: "tools/workflows/ci", prefix: "ci-", dir: from: "module"},
+	{from: "module", path: "tools/workflows/deploy", prefix: "deploy-", dir: from: "module"},
+	{from: "module", path: "tools/workflows/image-ops", prefix: "image-ops-", dir: from: "module"},
+	{from: "module", path: "tools/workflows/kernel", prefix: "kernel-", dir: from: "module"},
+	{from: "module", path: "tools/workflows/qemu", prefix: "qemu-", dir: from: "module"},
+	{from: "module", path: "tools/workflows/release", prefix: "release-", dir: from: "module"},
+	{from: "module", path: "tools/workflows/website", prefix: "website-", dir: from: "module"},
+]

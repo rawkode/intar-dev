@@ -16,14 +16,6 @@ import (
 
 #Cargo: #Host & {command: "cargo"}
 
-// A deterministic check that only reads the checkout: cuenv keys its result on
-// the declared inputs and reuses it. `sandbox: "none"` keeps it in the live
-// checkout, so a check that reads git state still sees it.
-#Check: schema.#Task & {
-	hermetic: sandbox: "none"
-	cache: mode: "read-write"
-}
-
 // A bash body. Values reach it as positional arguments, never as source text.
 #Bash: #Host & {
 	_script: string
@@ -120,8 +112,7 @@ schema.#Project & {
 			js: #Host & {command: "bun", args: ["run", "build"]}
 		}
 
-		// The workspace gate CI runs, in order and stopping at the first failure.
-		verify: [
+		"check-jailerd": [
 			#Host & {
 				command: "sh"
 				args: ["crates/intar-jailerd/tests/install-process-audit.sh", "crates/intar-jailerd/deploy/install.sh"]
@@ -131,6 +122,11 @@ schema.#Project & {
 				args: ["-m", "unittest", "discover", "-s", "crates/intar-jailerd/tests", "-p", "test_*.py"]
 				env: PYTHONDONTWRITEBYTECODE: "1"
 			},
+		]
+
+		// The workspace gate CI runs, in order and stopping at the first failure.
+		verify: [
+			_t."check-jailerd",
 			_t."fmt-check",
 			_t.clippy,
 			#Cargo & {args: ["nextest", "run", "--workspace"]},
@@ -140,8 +136,7 @@ schema.#Project & {
 		// without the desktop app. It alone links GPUI's desktop libraries,
 		// which the release runners lack, and its own gate covers it there.
 		"verify-release": [
-			_t.verify[0],
-			_t.verify[1],
+			_t."check-jailerd",
 			_t."fmt-check",
 			#Cargo & {args: ["clippy", "--workspace", "--exclude", "jumper", "--all-targets", "--", "-D", "warnings"]},
 			#Cargo & {args: ["nextest", "run", "--workspace", "--exclude", "jumper"]},
@@ -203,25 +198,7 @@ schema.#Project & {
 			done
 			"""}
 
-		// Cached on the files it reads: unchanged files are not searched again.
-		// The rendered workflows are not searched: sync-check holds them to the
-		// CUE they come from.
-		whitespace: #Check & {
-			command: "bash"
-			inputs: [".github/workflows/scenario-publish*.yml", "deploy/stargate/scripts/*", "deploy/heliopolis/scripts/*", "tools/ci/*.sh", "tools/workflows/*/*.sh"]
-			args: ["-euo", "pipefail", "-c", """
-				if git grep -nI --untracked -E '[[:blank:]]+$' -- \\
-				  '.github/workflows/scenario-publish.yml' \\
-				  '.github/workflows/scenario-publish-image.yml' \\
-				  'deploy/stargate/scripts/*' \\
-				  'deploy/heliopolis/scripts/*' \\
-				  'tools/ci/*.sh' \\
-				  'tools/workflows/*/*.sh'; then
-				  echo 'Trailing whitespace found in a hand-written workflow or a host script.' >&2
-				  exit 1
-				fi
-				"""]
-		}
+		whitespace: #Host & {command: "tools/ci/check-whitespace.sh"}
 
 		// A relative link in a tracked Markdown file must name a file that exists.
 		"md-links": #Host & {command: "bun", args: ["tools/ci/check-md-links.ts"]}
