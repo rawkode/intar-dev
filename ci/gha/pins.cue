@@ -20,6 +20,7 @@ pin: {
 	"cache-save": {repo: "actions/cache/save", sha: "55cc8345863c7cc4c66a329aec7e433d2d1c52a9", tag: "v6.1.0"}
 	attest: {repo: "actions/attest", sha: "1e69f48acb82d1966a394da916b4c1698aa569d6", tag: "v4.2.2"}
 	checkout: {repo: "actions/checkout", sha: "3d3c42e5aac5ba805825da76410c181273ba90b1", tag: "v7"}
+	"setup-cuenv": {repo: "cuenv/setup-cuenv", sha: "083b4e3f380973d7f2f3383f60a9da23b529f50b", tag: "v2.0.0"}
 	"create-github-app-token": {repo: "actions/create-github-app-token", sha: "f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc", tag: "v3.4.0"}
 	"download-artifact": {repo: "actions/download-artifact", sha: "9000827ccba6bdab643e8b6fd33ac0654aef8333", tag: "v8"}
 	"setup-node": {repo: "actions/setup-node", sha: "949feb2413d6458794dcd2491c4babbbce0c15c1", tag: "v7"}

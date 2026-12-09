@@ -38,7 +38,6 @@ sharedInputs: [
 	"cue.mod/**",
 	"ci/**",
 	".github/workflows/ci.yml",
-	".github/actions/setup-cuenv/**",
 	"tools/ci/changed-lanes.sh",
 	"tools/ci/lane-inputs.sh",
 ]

@@ -87,9 +87,8 @@ import (
 				name: "Checkout exact main revision"
 				uses: gha.pin."nscloud-checkout".ref
 				with: "persist-credentials": false
-			}, {
+			}, gha.#SetupCuenv & {
 				name: "Set up cuenv"
-				uses: "./.github/actions/setup-cuenv"
 			}, _verifyRevision, _downloadBuild & {
 				name: "Download tested deployment artifact"
 				with: {

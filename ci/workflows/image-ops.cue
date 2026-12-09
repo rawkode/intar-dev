@@ -211,9 +211,8 @@ import "github.com/intar-dev/intar-dev/ci/gha"
 				name: "Checkout exact main revision"
 				uses: gha.pin.checkout.ref
 				with: "persist-credentials": false
-			}, {
+			}, gha.#SetupCuenv & {
 				name: "Set up cuenv"
-				uses: "./.github/actions/setup-cuenv"
 			}, {
 				name: "Set up Bun"
 				// status and resolve are curl and jq only, so they stay fast. plan and run

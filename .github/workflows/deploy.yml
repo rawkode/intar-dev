@@ -50,15 +50,22 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: Set up cuenv
-        uses: ./.github/actions/setup-cuenv
+        uses: cuenv/setup-cuenv@083b4e3f380973d7f2f3383f60a9da23b529f50b # v2.0.0
+        with:
+          version: 0.87.0
+          sha256-linux-x64: 8fc8aac3b6b4f15fa3bca282950ec4f7e105f7e83b7eba3647d28e271cc74abf
+          sha256-linux-arm64: 101dc94e1c9ecf036ec9fc0391c830ed94443e97955f00ee6912d609425ca61d
+          sha256-darwin-arm64: 959b9d9111f5e70dc90a794236797d91532c755132a1c8313d1afaf8c6604e7a
+          schema-zip-sha256: 60f002fcb7fb0bbb0933ac35a207d637580c18c80f47a3d4989e719a54a40ba2
+          schema-module-sha256: 77706f46e39a8ece29c2891653131fa6643a964119f4b11aba89da0e4768cbe6
       - name: Find the tested builds
         id: builds
         env:
           GH_TOKEN: ${{ github.token }}
           BREAK_GLASS: ${{ inputs.break_glass }}
           BEFORE: ${{ github.event.before }}
-          WEB_INPUTS: .github/workflows/deploy.yml .github/actions/setup-runtime/** tools/workflows/deploy/** tools/workflows/website/** package.json bun.lock patches/** tsconfig.base.json tools/check-import-boundaries.ts tools/database/** tools/deploy/** tools/vm-boot-benchmark/** tools/*.py tools/image-build/verify-published-image.py crates/intar-image-scenario/** apps/web/** env.cue cue.mod/** ci/** .github/workflows/ci.yml .github/actions/setup-cuenv/** tools/ci/changed-lanes.sh tools/ci/lane-inputs.sh
-          DOCS_INPUTS: .github/workflows/deploy.yml .github/actions/setup-runtime/** tools/workflows/deploy/** apps/web/.node-version docs/** env.cue cue.mod/** ci/** .github/workflows/ci.yml .github/actions/setup-cuenv/** tools/ci/changed-lanes.sh tools/ci/lane-inputs.sh
+          WEB_INPUTS: .github/workflows/deploy.yml .github/actions/setup-runtime/** tools/workflows/deploy/** tools/workflows/website/** package.json bun.lock patches/** tsconfig.base.json tools/check-import-boundaries.ts tools/database/** tools/deploy/** tools/vm-boot-benchmark/** tools/*.py tools/image-build/verify-published-image.py crates/intar-image-scenario/** apps/web/** env.cue cue.mod/** ci/** .github/workflows/ci.yml tools/ci/changed-lanes.sh tools/ci/lane-inputs.sh
+          DOCS_INPUTS: .github/workflows/deploy.yml .github/actions/setup-runtime/** tools/workflows/deploy/** apps/web/.node-version docs/** env.cue cue.mod/** ci/** .github/workflows/ci.yml tools/ci/changed-lanes.sh tools/ci/lane-inputs.sh
         run: cuenv task -p ci --package ci deploy-find-builds
   deploy-web:
     name: Deploy the website
@@ -85,7 +92,14 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up cuenv
-        uses: ./.github/actions/setup-cuenv
+        uses: cuenv/setup-cuenv@083b4e3f380973d7f2f3383f60a9da23b529f50b # v2.0.0
+        with:
+          version: 0.87.0
+          sha256-linux-x64: 8fc8aac3b6b4f15fa3bca282950ec4f7e105f7e83b7eba3647d28e271cc74abf
+          sha256-linux-arm64: 101dc94e1c9ecf036ec9fc0391c830ed94443e97955f00ee6912d609425ca61d
+          sha256-darwin-arm64: 959b9d9111f5e70dc90a794236797d91532c755132a1c8313d1afaf8c6604e7a
+          schema-zip-sha256: 60f002fcb7fb0bbb0933ac35a207d637580c18c80f47a3d4989e719a54a40ba2
+          schema-module-sha256: 77706f46e39a8ece29c2891653131fa6643a964119f4b11aba89da0e4768cbe6
       - name: Verify exact-main deployment revision
         env:
           GH_TOKEN: ${{ github.token }}
@@ -222,7 +236,14 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up cuenv
-        uses: ./.github/actions/setup-cuenv
+        uses: cuenv/setup-cuenv@083b4e3f380973d7f2f3383f60a9da23b529f50b # v2.0.0
+        with:
+          version: 0.87.0
+          sha256-linux-x64: 8fc8aac3b6b4f15fa3bca282950ec4f7e105f7e83b7eba3647d28e271cc74abf
+          sha256-linux-arm64: 101dc94e1c9ecf036ec9fc0391c830ed94443e97955f00ee6912d609425ca61d
+          sha256-darwin-arm64: 959b9d9111f5e70dc90a794236797d91532c755132a1c8313d1afaf8c6604e7a
+          schema-zip-sha256: 60f002fcb7fb0bbb0933ac35a207d637580c18c80f47a3d4989e719a54a40ba2
+          schema-module-sha256: 77706f46e39a8ece29c2891653131fa6643a964119f4b11aba89da0e4768cbe6
       - name: Verify exact-main deployment revision
         working-directory: .
         env:

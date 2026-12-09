@@ -180,10 +180,30 @@ runners: {
 	}
 }
 
+// The cuenv release and the digests that pin it. Bump them with the schema
+// dependency in cue.mod/module.cue: the zip and module layers are what
+// registry.cue.works serves for github.com/cuenv/cuenv at that version.
+cuenvVersion: "0.87.0"
+cuenvDigests: {
+	"linux-x64":    "8fc8aac3b6b4f15fa3bca282950ec4f7e105f7e83b7eba3647d28e271cc74abf"
+	"linux-arm64":  "101dc94e1c9ecf036ec9fc0391c830ed94443e97955f00ee6912d609425ca61d"
+	"darwin-arm64": "959b9d9111f5e70dc90a794236797d91532c755132a1c8313d1afaf8c6604e7a"
+	schemaZip:      "60f002fcb7fb0bbb0933ac35a207d637580c18c80f47a3d4989e719a54a40ba2"
+	schemaModule:   "77706f46e39a8ece29c2891653131fa6643a964119f4b11aba89da0e4768cbe6"
+}
+
 #SetupCuenv: {
 	#Step
 	name: *"Set up cuenv" | string
-	uses: "./.github/actions/setup-cuenv"
+	uses: pin."setup-cuenv".ref
+	with: {
+		version:               cuenvVersion
+		"sha256-linux-x64":    cuenvDigests["linux-x64"]
+		"sha256-linux-arm64":  cuenvDigests["linux-arm64"]
+		"sha256-darwin-arm64": cuenvDigests["darwin-arm64"]
+		"schema-zip-sha256":   cuenvDigests.schemaZip
+		"schema-module-sha256": cuenvDigests.schemaModule
+	}
 }
 
 #SetupRust: {
