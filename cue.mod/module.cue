@@ -6,6 +6,6 @@ language: {
 // #SetupCuenv in ci/gha/gha.cue pins. Bump both together.
 deps: {
 	"github.com/cuenv/cuenv@v0": {
-		v: "v0.87.0"
+		v: "v0.88.1"
 	}
 }

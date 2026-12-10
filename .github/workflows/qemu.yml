@@ -37,11 +37,11 @@ jobs:
       - name: Set up cuenv
         uses: cuenv/setup-cuenv@083b4e3f380973d7f2f3383f60a9da23b529f50b # v2.0.0
         with:
-          version: 0.87.0
-          sha256-linux-x64: 8fc8aac3b6b4f15fa3bca282950ec4f7e105f7e83b7eba3647d28e271cc74abf
-          sha256-linux-arm64: 101dc94e1c9ecf036ec9fc0391c830ed94443e97955f00ee6912d609425ca61d
-          sha256-darwin-arm64: 959b9d9111f5e70dc90a794236797d91532c755132a1c8313d1afaf8c6604e7a
-          schema-zip-sha256: 60f002fcb7fb0bbb0933ac35a207d637580c18c80f47a3d4989e719a54a40ba2
+          version: 0.88.1
+          sha256-linux-x64: c3cf95b9957b074b6592a90ac0faf8666a2a5b6d5236837266b3b312047218b4
+          sha256-linux-arm64: bea86b6410494761170da039e2b646f41711e9bbbb4165a0bc8bb0ce85a9ffd5
+          sha256-darwin-arm64: 6387cbc022a43f79d3c74569187349a1fb6e1ec32802bde4fc8318c078fbae5e
+          schema-zip-sha256: 4072395c2431bb331076d48ca0650c12c2368c824954b3eac3e06d73311ea032
           schema-module-sha256: 77706f46e39a8ece29c2891653131fa6643a964119f4b11aba89da0e4768cbe6
       - name: Decide what this run does
         id: check
@@ -75,11 +75,11 @@ jobs:
       - name: Set up cuenv
         uses: cuenv/setup-cuenv@083b4e3f380973d7f2f3383f60a9da23b529f50b # v2.0.0
         with:
-          version: 0.87.0
-          sha256-linux-x64: 8fc8aac3b6b4f15fa3bca282950ec4f7e105f7e83b7eba3647d28e271cc74abf
-          sha256-linux-arm64: 101dc94e1c9ecf036ec9fc0391c830ed94443e97955f00ee6912d609425ca61d
-          sha256-darwin-arm64: 959b9d9111f5e70dc90a794236797d91532c755132a1c8313d1afaf8c6604e7a
-          schema-zip-sha256: 60f002fcb7fb0bbb0933ac35a207d637580c18c80f47a3d4989e719a54a40ba2
+          version: 0.88.1
+          sha256-linux-x64: c3cf95b9957b074b6592a90ac0faf8666a2a5b6d5236837266b3b312047218b4
+          sha256-linux-arm64: bea86b6410494761170da039e2b646f41711e9bbbb4165a0bc8bb0ce85a9ffd5
+          sha256-darwin-arm64: 6387cbc022a43f79d3c74569187349a1fb6e1ec32802bde4fc8318c078fbae5e
+          schema-zip-sha256: 4072395c2431bb331076d48ca0650c12c2368c824954b3eac3e06d73311ea032
           schema-module-sha256: 77706f46e39a8ece29c2891653131fa6643a964119f4b11aba89da0e4768cbe6
       - name: Take the sources list
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
@@ -119,11 +119,11 @@ jobs:
       - name: Set up cuenv
         uses: cuenv/setup-cuenv@083b4e3f380973d7f2f3383f60a9da23b529f50b # v2.0.0
         with:
-          version: 0.87.0
-          sha256-linux-x64: 8fc8aac3b6b4f15fa3bca282950ec4f7e105f7e83b7eba3647d28e271cc74abf
-          sha256-linux-arm64: 101dc94e1c9ecf036ec9fc0391c830ed94443e97955f00ee6912d609425ca61d
-          sha256-darwin-arm64: 959b9d9111f5e70dc90a794236797d91532c755132a1c8313d1afaf8c6604e7a
-          schema-zip-sha256: 60f002fcb7fb0bbb0933ac35a207d637580c18c80f47a3d4989e719a54a40ba2
+          version: 0.88.1
+          sha256-linux-x64: c3cf95b9957b074b6592a90ac0faf8666a2a5b6d5236837266b3b312047218b4
+          sha256-linux-arm64: bea86b6410494761170da039e2b646f41711e9bbbb4165a0bc8bb0ce85a9ffd5
+          sha256-darwin-arm64: 6387cbc022a43f79d3c74569187349a1fb6e1ec32802bde4fc8318c078fbae5e
+          schema-zip-sha256: 4072395c2431bb331076d48ca0650c12c2368c824954b3eac3e06d73311ea032
           schema-module-sha256: 77706f46e39a8ece29c2891653131fa6643a964119f4b11aba89da0e4768cbe6
       - name: Download the files
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
@@ -169,11 +169,11 @@ jobs:
       - name: Set up cuenv
         uses: cuenv/setup-cuenv@083b4e3f380973d7f2f3383f60a9da23b529f50b # v2.0.0
         with:
-          version: 0.87.0
-          sha256-linux-x64: 8fc8aac3b6b4f15fa3bca282950ec4f7e105f7e83b7eba3647d28e271cc74abf
-          sha256-linux-arm64: 101dc94e1c9ecf036ec9fc0391c830ed94443e97955f00ee6912d609425ca61d
-          sha256-darwin-arm64: 959b9d9111f5e70dc90a794236797d91532c755132a1c8313d1afaf8c6604e7a
-          schema-zip-sha256: 60f002fcb7fb0bbb0933ac35a207d637580c18c80f47a3d4989e719a54a40ba2
+          version: 0.88.1
+          sha256-linux-x64: c3cf95b9957b074b6592a90ac0faf8666a2a5b6d5236837266b3b312047218b4
+          sha256-linux-arm64: bea86b6410494761170da039e2b646f41711e9bbbb4165a0bc8bb0ce85a9ffd5
+          sha256-darwin-arm64: 6387cbc022a43f79d3c74569187349a1fb6e1ec32802bde4fc8318c078fbae5e
+          schema-zip-sha256: 4072395c2431bb331076d48ca0650c12c2368c824954b3eac3e06d73311ea032
           schema-module-sha256: 77706f46e39a8ece29c2891653131fa6643a964119f4b11aba89da0e4768cbe6
       - name: Take the sources list
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
